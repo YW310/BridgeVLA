@@ -1,5 +1,8 @@
 # OHT
 
+可选 [SmolVLM2-500M 轻量 backbone](../../docs/oht/training.md#smolvlm2-轻量-backbone实验)：
+包含单关键点和 V4 TCP-guided chunk 配置、训练命令及 checkpoint 兼容边界。
+
 OHT 复用 V4 数据格式训练关键目标和连续 EEF chunk。仿真使用 IsaacLab 执行。真机装轮已有全量 V4 replay 和基于早期 pilot 的单卡离线短测，见[真机装轮数据](../../docs/oht/data.md#真机装轮数据)和[训练结果](../../docs/oht/training.md#2026-11-27-单卡短测)。
 
 OHT 说明统一维护在以下三份文档：

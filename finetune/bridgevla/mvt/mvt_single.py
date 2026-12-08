@@ -67,8 +67,13 @@ class MVT(nn.Module):
         load_pretrain=False,
         pretrain_path=None,
         flash_attention_2=False,
+        backbone_type='paligemma',
+        backbone_model_id='',
+        backbone_num_layers=0,
+        backbone_assets_id='',
     ):
         super().__init__()
+        global select_feat_from_hm
         self.depth = depth
         self.img_feat_dim = img_feat_dim
         self.img_size = img_size
@@ -91,6 +96,21 @@ class MVT(nn.Module):
         self.rot_ver = rot_ver
         self.num_rot = num_rot
         self.no_feat = no_feat
+        from .backbone_config import backbone_settings
+        self.backbone_settings = backbone_settings(dict(
+            backbone_type=backbone_type, backbone_model_id=backbone_model_id,
+            backbone_num_layers=backbone_num_layers, backbone_assets_id=backbone_assets_id))
+        self.backbone_type = backbone_type
+        if backbone_type == 'smolvlm2':
+            if load_pretrain or pretrain_path:
+                raise ValueError('SmolVLM2 cannot load PaliGemma heatmap pretraining; start from its HF weights')
+            from .smolvlm import load_smolvlm, spatial_shape
+            self.model, self.processor = load_smolvlm(
+                self.backbone_settings['model_id'], backbone_num_layers, renderer_device,
+                flash_attention_2, backbone_assets_id)
+            self.vlm_dim, self.num_pat_img = spatial_shape(self.model)
+            if img_size % self.num_pat_img or img_patch_size != img_size // self.num_pat_img:
+                raise ValueError('SmolVLM2 img_patch_size must equal rendered img_size / native token grid side')
 
         if self.cvx_up:
             assert not self.inp_pre_con, (
@@ -99,13 +119,13 @@ class MVT(nn.Module):
                 " prediction"
             )
 
-        print(f"MVT Vars: {vars(self)}")
+        print(f"MVT Vars: { {key: value for key, value in vars(self).items() if not key.startswith('_') and key != 'processor'} }")
 
         assert not renderer is None
         self.renderer = renderer
         self.num_img = self.renderer.num_img
-        # Modify it to adapt to vlm. 16**2 is the number of patches in the image
-        self.num_pat_img = 16  
+        if backbone_type == 'paligemma':
+            self.num_pat_img = 16
 
         inp_img_feat_dim = self.img_feat_dim
         if self.add_corr:
@@ -128,8 +148,8 @@ class MVT(nn.Module):
             inp_img_feat_dim += 1
 
 
-        # Hardcoded for vlm
-        self.vlm_dim=2048  
+        if backbone_type == 'paligemma':
+            self.vlm_dim = 2048
 
         self.up0 = ConvexUpSample(
             in_dim=self.vlm_dim,
@@ -197,6 +217,11 @@ class MVT(nn.Module):
             from point_renderer.rvt_ops import select_feat_from_hm
         else:
             from bridgevla.mvt.renderer import select_feat_from_hm
+
+        self.use_efficient_paligemma_forward = False
+        self.use_gpu_paligemma_preprocessing = False
+        if backbone_type == 'smolvlm2':
+            return
 
         from transformers import (
             PaliGemmaProcessor,
@@ -279,7 +304,6 @@ class MVT(nn.Module):
                 )
             print("Enabled PaliGemma FlashAttention 2")
 
-        global select_feat_from_hm
         self.use_efficient_paligemma_forward = False
         self.use_gpu_paligemma_preprocessing = False
 
@@ -288,13 +312,17 @@ class MVT(nn.Module):
         self.model.gradient_checkpointing_enable(
             gradient_checkpointing_kwargs={'use_reentrant': False}
         )
-        print('Enabled PaliGemma gradient checkpointing')
+        print('Enabled backbone gradient checkpointing')
 
     def enable_efficient_paligemma_forward(self):
+        if getattr(self, 'backbone_type', 'paligemma') != 'paligemma':
+            raise ValueError('efficient_paligemma_forward requires the PaliGemma backbone')
         self.use_efficient_paligemma_forward = True
         print('Enabled memory-efficient PaliGemma forward')
 
     def enable_gpu_paligemma_preprocessing(self):
+        if getattr(self, 'backbone_type', 'paligemma') != 'paligemma':
+            raise ValueError('gpu_paligemma_preprocessing requires the PaliGemma backbone')
         image_processor = self.processor.image_processor
         required_operations = {
             'resize': image_processor.do_resize,
@@ -569,7 +597,34 @@ class MVT(nn.Module):
         img = img[:,:, 3:6, :, :] # bs,3,3,224,224
 
 
-        prompts =[ text[0][0] for text in language_goal]# ["text1","text2"...]
+        prompts = [text[0][0] for text in language_goal]
+        if getattr(self, 'backbone_type', 'paligemma') == 'smolvlm2':
+            from .smolvlm import prepare_inputs, spatial_features
+            # RGB jitter can leave [0, 1]. Clamp before casting to uint8 so
+            # darker-than-black pixels cannot wrap to bright colors.
+            img = img.clamp(0., 1.)
+            images = [[MVT.trans_cuda_tensor_2_PIL(view) for view in sample] for sample in img]
+            model_inputs = prepare_inputs(self.processor, self.model, prompts, images)
+            x, instruction_context = spatial_features(
+                self.model, self.processor, model_inputs, self.num_img, object_conditioning_use_context)
+        else:
+            x, instruction_context = self._encode_paligemma(prompts, img, object_conditioning_use_context)
+        if chunk_tokens_only:
+            # The independent TCP branch needs VLM patches, not an additional
+            # key heatmap/upscaler graph or rotation/gripper action heads.
+            return dict(oht_chunk_tokens=x.permute(0, 2, 3, 4, 1).reshape(bs, -1, self.vlm_dim),
+                        oht_chunk_grid_shape=(self.num_img, self.num_pat_img, self.num_pat_img))
+        return self._decode_features(
+            x, img, rendered_xyz, bs, h, w, wpt_local, rot_x_y, forward_no_feat,
+            oracle_prior_heatmap, oracle_prior_valid, oracle_feature_adapter,
+            oracle_relation_points, oracle_relation_state, oracle_adapter_translation_only,
+            oracle_compute_base, object_slot_predictor, coarse_query_context,
+            object_slot_target_heatmap, object_conditioning_shared_action_features,
+            instruction_context, inherited_object_roles, refine_role_mask_head,
+            refine_mask_detach, slot_guided_geometry)
+
+    def _encode_paligemma(self, prompts, img, object_conditioning_use_context):
+        bs = len(img)
         if self.use_gpu_paligemma_preprocessing:
             model_inputs = self._prepare_paligemma_inputs_gpu(prompts, img)
         else:
@@ -624,11 +679,17 @@ class MVT(nn.Module):
         # concat all the output
         image_tokens = torch.stack(image_tokens)
         x = rearrange(image_tokens, 'b (c h1 h2) w -> b w c h1 h2', c=self.num_img, h1=self.num_pat_img, h2=self.num_pat_img) 
-        if chunk_tokens_only:
-            # The independent TCP branch needs VLM patches, not an additional
-            # key heatmap/upscaler graph or rotation/gripper action heads.
-            return dict(oht_chunk_tokens=x.permute(0, 2, 3, 4, 1).reshape(bs, -1, self.vlm_dim),
-                        oht_chunk_grid_shape=(self.num_img, self.num_pat_img, self.num_pat_img))
+        return x, instruction_context
+
+    def _decode_features(
+        self, x, img, rendered_xyz, bs, h, w, wpt_local, rot_x_y, forward_no_feat,
+        oracle_prior_heatmap, oracle_prior_valid, oracle_feature_adapter,
+        oracle_relation_points, oracle_relation_state, oracle_adapter_translation_only,
+        oracle_compute_base, object_slot_predictor, coarse_query_context,
+        object_slot_target_heatmap, object_conditioning_shared_action_features,
+        instruction_context, inherited_object_roles, refine_role_mask_head,
+        refine_mask_detach, slot_guided_geometry,
+    ):
         feat = []
         _feat = torch.max(torch.max(x, dim=-1)[0], dim=-1)[0]
         _feat = _feat.view(bs, -1)
@@ -638,7 +699,7 @@ class MVT(nn.Module):
         x = (
             x.transpose(1, 2)
             .clone()
-            .view(
+            .reshape(
                 bs * self.num_img, self.vlm_dim, self.num_pat_img, self.num_pat_img
             )
         )
@@ -763,6 +824,9 @@ class MVT(nn.Module):
                 dyn_cam_info=None,
             )
             wpt_img = wpt_img.reshape(bs * self.num_img, 2)
+            smol_grid = getattr(self, 'backbone_type', 'paligemma') == 'smolvlm2'
+            if smol_grid:
+                in_view = ((wpt_img >= 0) & (wpt_img < self.img_size)).all(dim=-1, keepdim=True)
 
             # add noise to wpt image while training
             if self.training:
@@ -772,10 +836,15 @@ class MVT(nn.Module):
                 wpt_img = torch.clamp(wpt_img, 0, self.img_size - 1)
 
             _wpt_img = wpt_img / self.img_patch_size
+            if smol_grid:
+                # Each token is centered in its heatmap cell. Extend the edge
+                # token to the image boundary and keep off-image views masked.
+                _wpt_img = torch.where(in_view, (_wpt_img - .5).clamp(0, self.num_pat_img - 1), -1.)
+            else:
+                assert (
+                    0 <= _wpt_img.min() and _wpt_img.max() <= x.shape[-1]
+                ), print(_wpt_img, x.shape)
             _u = x
-            assert (
-                0 <= _wpt_img.min() and _wpt_img.max() <= x.shape[-1]
-            ), print(_wpt_img, x.shape)
 
             _wpt_img = _wpt_img.unsqueeze(1)
             base_action_out = None

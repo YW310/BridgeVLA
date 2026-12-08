@@ -3527,9 +3527,33 @@ SHA-256 覆盖整个 role YAML 的原始字节，不是逐 task hash；注释/�
 checkpoint 初始化、resume、既有 demo checkpoint 的评估兼容例外见<a href="#doc-docs-guides-object-conditioning--loss与checkpoint">Loss与Checkpoint</a>。
 严格模式仍拒绝不匹配的 contract；默认非严格不会要求或验证这些来源证据。checkpoint 结构兼容、数据重写工具的全量 validation、handle alignment 和 <code>source_alignment_validated</code> 检查不受此默认值影响。</p>
 </div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/guides/semantic-gt.md · SHA-256：dd0d68b21a56</p></details></article>
-<article class="book-document" id="doc-docs-oht-data"><header><h3 id="doc-docs-oht-data--oht-数据标注与几何诊断">OHT：数据构建、角色标注与几何</h3><p class="doc-introduction">先核对 V4 观测 / 未来标签与时间，再核对相机、深度和工作区，最后做预览与数据验收。</p></header><nav class="doc-toc" aria-label="OHT：数据构建、角色标注与几何的章节"><ul><li><a href="#doc-docs-oht-data--数据准备">数据准备</a></li><li><a href="#doc-docs-oht-data--数据契约与划分">数据契约与划分</a></li><li><a href="#doc-docs-oht-data--标注与对象点云">标注与对象点云</a></li><li><a href="#doc-docs-oht-data--几何与可视化诊断">几何与可视化诊断</a></li><li><a href="#doc-docs-oht-data--单关键点数据">单关键点数据</a></li><li><a href="#doc-docs-oht-data--迁移边界">迁移边界</a></li></ul></nav><div class="doc-body">
+<article class="book-document" id="doc-docs-oht-data"><header><h3 id="doc-docs-oht-data--oht-数据标注与几何诊断">OHT：数据构建、角色标注与几何</h3><p class="doc-introduction">先核对 V4 观测 / 未来标签与时间，再核对相机、深度和工作区，最后做预览与数据验收。</p></header><nav class="doc-toc" aria-label="OHT：数据构建、角色标注与几何的章节"><ul><li><a href="#doc-docs-oht-data--真机装轮数据">真机装轮数据</a></li><li><a href="#doc-docs-oht-data--数据准备">数据准备</a></li><li><a href="#doc-docs-oht-data--数据契约与划分">数据契约与划分</a></li><li><a href="#doc-docs-oht-data--标注与对象点云">标注与对象点云</a></li><li><a href="#doc-docs-oht-data--几何与可视化诊断">几何与可视化诊断</a></li><li><a href="#doc-docs-oht-data--单关键点数据">单关键点数据</a></li><li><a href="#doc-docs-oht-data--迁移边界">迁移边界</a></li></ul></nav><div class="doc-body">
 <p>当前主线是 <strong>原始 RGB-D → V4 实测轨迹缓存 → 训练</strong>。所有命令从 BridgeVLA 仓库根目录执行，替换示例路径后运行；输出目录使用新名字，不覆盖既有数据。</p>
-<p>导航：<a href="#doc-docs-oht-data--数据准备">准备数据</a> · <a href="#doc-docs-oht-data--数据契约与划分">契约与划分</a> · <a href="#doc-docs-oht-data--标注与对象点云">标注与对象</a> · <a href="#doc-docs-oht-data--几何与可视化诊断">几何诊断</a> · <a href="#doc-docs-oht-data--单关键点数据">单关键点</a> · <a href="#doc-docs-oht-data--迁移边界">迁移边界</a>。</p>
+<p>导航：<a href="#doc-docs-oht-data--真机装轮数据">真机装轮</a> · <a href="#doc-docs-oht-data--数据准备">准备数据</a> · <a href="#doc-docs-oht-data--数据契约与划分">契约与划分</a> · <a href="#doc-docs-oht-data--标注与对象点云">标注与对象</a> · <a href="#doc-docs-oht-data--几何与可视化诊断">几何诊断</a> · <a href="#doc-docs-oht-data--单关键点数据">单关键点</a> · <a href="#doc-docs-oht-data--迁移边界">迁移边界</a>。</p>
+<h4 id="doc-docs-oht-data--真机装轮数据">真机装轮数据</h4>
+<p><code>build-real</code> 将 <code>oht_raw248_rgbd_compact_20261113</code> 导出转换为 <code>assemble_wheel</code> 的 V4 replay。源包有 248 段成功录像，包括 190 段手动采集、41 段增广和 17 段 DAgger。转换复用 V4 的观测格式、动作窗口构建和数据校验。</p>
+<h5 id="doc-docs-oht-data--观测与监督">观测与监督</h5>
+<ul>
+<li>两路输入是固定相机 <code>camera_0</code> 和 <code>camera_2</code>。按各自的 <code>capture_index</code> 读取同一捕获序号的 RGB 和原生 16 位深度，用采集标定中的系数换算成米。RealSense 的 RGB 配准到深度网格，ZED 使用已对齐的数据。两路输出尺寸均为 120×160，点云转换到 UR Base。观测需要两路相机均已在当前机器人时刻前取到帧，且各自的观测年龄在 0–150 ms 内。相机通过主机时钟关联。腕部相机到 UR Base 的变换还需要逐帧法兰位姿，或实测 TCP 位姿与已确认的法兰到 TCP 偏移。<a href="https://raw.githubusercontent.com/realsenseai/librealsense/master/src/rs.cpp#L4068">RealSense SDK 投影实现</a></li>
+<li>T58 sidecar 的 <code>source_row</code> 和 <code>next_source_row</code> 确定连续的原始采集时段。V4 在该时段用原始时钟和相邻机器人行构建实测 TCP、关节和夹爪监督。TCP 位置单位为米，姿态转换为 xyzw。chunk 的名义步长为 20 ms，最多 16 步。每步间隔和从观测到目标的累计偏差都须落在配置的 ±10 ms 容差内。默认每 10 个机器人行取一个观测，另加入有效的夹爪开闭切换帧。</li>
+<li>夹爪当前开度沿用源包逐集标定后的 <code>open01</code>，0 表示闭合，1 表示打开。未来二值开闭标签由实测开度按现有因果滞回规则生成。T58 sidecar 的训练目标和压缩时钟仅用于与原流程对照。在 292,652 个明确取值为 0 或 1 的 T58 夹爪目标中，23,003 个（7.86%）与同一 <code>next_source_row</code> 的实测二值状态不同。</li>
+<li>key 监督是当前观测之后同一有效状态段内的下一次实测开闭切换。没有后续切换的有效窗口仍提供 chunk 监督。20 段 pilot 的 3,938 个有 key 标签的观测共指向 38 个切换事件，目标距离观测的中位时间为 10.96 秒。</li>
+<li>DAgger 选段包含历史 policy 执行段和人工接管段，构建器按实测状态生成标签。pilot 的两段 DAgger 录像中，训练集第 197 集的 303 个窗口有 217 个未来动作全部来自历史 policy 执行段，测试集第 205 集为 204/310。当前训练因此是混合行为模仿，若要单独估计专家接管的效果，需从采集端 <code>control_source</code> 区分监督来源。</li>
+</ul>
+<h5 id="doc-docs-oht-data--划分与核验范围">划分与核验范围</h5>
+<p>当前 <code>lineage_version: 2</code> 按 <code>replay.source.episode</code> 和 <code>dagger.source.episode</code> 的传递来源分组，并合并 <code>raw_index_sha256</code> 相同的记录。源包中 83 条显式父子关系均位于同一集合。默认种子 0 的全量规划为 train/val/test 各 198/25/25 段。读取器会拒绝早期使用旧划分的真机 replay。</p>
+<p>按原始 Parquet 控制来源和采集元数据核对，在 T58 选段内实际用于 <code>trajectory_assist</code> 或 <code>trajectory_align</code> 的 7 个辅助参考 SHA 都能追溯到包内录像。原三集合规划中有 4 个 SHA 出现在多个集合，156 条助控录像到参考源录像的关系有 89 条跨集合。早期 pilot 的 6 段测试录像中，有 5 段用过训练集中也出现的参考。</p>
+<p>本机全量数据位于 <code>logs/oht-real-v4-20261127/full-train-test-replay</code>，包含全部 248 段和 66,147 个样本。按来源链、重复轨迹及实际使用的助控参考和参考源录像归并为 9 组。训练集有 199 段和 48,934 个样本，单一留出测试集有 49 段和 17,213 个样本，其中 11 段实测使用了助控参考。具体成员和参考关系记录在 replay 的 <code>split_plan.json</code>，复现脚本位于同级的 <code>full-build-tools/</code>。</p>
+<p>此前单卡短测使用 <code>logs/oht-real-v4-20261127/pilot-lineage-replay</code> 的 20 段、5,676 个样本。对全量 672,764 行实测 TCP 的旋转向量和四元数逐行核对，并从 pilot 回查了 2,343 个未来动作。审计明细保存在本机 <code>logs/oht-real-v4-20261127/lineage-check/</code>，其中 <code>raw-comparison.json</code> 和 <code>t58-gripper-comparison.json</code> 记录标签核对，<code>full-lineage-audit.json</code>、<code>assist-reference-audit.json</code> 和 <code>assist-grouping-study.json</code> 记录划分与辅助来源。</p>
+<p>两台固定相机在全部录像中的设备序列号一致，采集内参和深度单位随各集读取。固定外参采用源包的统一标定批次。该批次两台固定相机各有 2 次同会话留出采集，位置残差中位数分别为 4.07 mm 和 1.55 mm。14 段录像早于该批次创建，档案也缺少逐集安装位置的验收记录。跨日期的 UR Base 绝对定位精度仍待独立确认。原始证据位于数据包的 <code>README_zh-CN.txt</code> 第 5 节及 <code>assemble_wheel/lerobot_dataset/calibration/oht_profile/output/cam{1,2}_report.json</code>。</p>
+<h5 id="doc-docs-oht-data--构建与校验">构建与校验</h5>
+<pre><code class="language-bash">conda activate bridgevla
+RAW=/common-data-4t/dataset/robot_data/oht_raw248_rgbd_compact_20261113
+REPLAY=logs/oht-real-v4/replay-source-v4
+python -m finetune.OHT.cli build-real --root &quot;$RAW&quot; --output &quot;$REPLAY&quot; --workers 8 --single-holdout
+python -m finetune.OHT.cli validate --replay &quot;$REPLAY&quot; --workers 4
+</code></pre>
+<p><code>--single-holdout</code> 按 80/20 目标比例生成基于来源链和重复轨迹的 train/test 划分。小规模检查可添加 <code>--episodes-per-split 1</code>，并使用新的输出目录。使用已有 replay 时，确认 <code>complete.json</code> 存在且所有集合校验通过。训练配置、短测和 open-loop 入口见<a href="#doc-docs-oht-training--真机装轮训练与评估">真机装轮训练与评估</a>。</p>
 <h4 id="doc-docs-oht-data--数据准备">数据准备</h4>
 <p>仅做数据处理与 CPU 预览时安装：</p>
 <pre><code class="language-bash">python -m pip install -r finetune/OHT/requirements-data.txt
@@ -3952,7 +3976,7 @@ python tools/validate_oht_replay.py \
 <p>OHT 使用独立 reader/dataset、provenance 与 contract，不伪造 RLBench Demo，也不把 RLBench semantic-handle YAML 当 OHT 契约。单关键点 low_dim 与 V4 TCP/q6/夹爪条件不同；公平对照须匹配实际输入。主任务指令固定时，分段 instruction/held_obj/metadata 路点只作 teacher/审计；按 GT instruction_id 自动切换属于 privileged-stage 协议，单独报告。</p>
 <p>验收顺序是数据/几何→同初始化的实测轨迹与专家目标执行→训练→配对闭环。相同划分、相机、语言、初始化、预算和执行器下比较 baseline/assistance，Oracle 单独报告；测试留出、合成 CPU 检查或单次 forward 都不能代替完整 CUDA/IsaacLab 验收。客户端、成功判据和时序执行见<a href="#doc-docs-oht-runtime">运行</a>。</p>
 <p>H-VLA 的远端路径、checkpoint 和历史成绩来自既有用户说明，未在本地复现，不能作为 BridgeVLA 成绩或权重。当前 regression_state 的用户确认与仍缺少的三 seed/定量闭环边界见<a href="#doc-docs-oht-training">训练与评估</a>。</p>
-</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/oht/data.md · SHA-256：598dc2a8f4fa</p></details></article>
+</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/oht/data.md · SHA-256：84fb054b8290</p></details></article>
 </section>
 <section class="book-part" id="book-part-3"><h2>3 / 安装、配置与训练</h2><a class="text-small" href="#handbook-home">↑ 全书目录</a>
 <article class="book-document" id="doc-docs-guides-installation"><header><h3>环境与依赖</h3><p class="doc-introduction">OHT 数据/模型服务与 RLBench 模拟器依赖不同，先按实验路线选择环境。</p></header><nav class="doc-toc" aria-label="环境与依赖的章节"><ul><li><a href="#doc-docs-guides-installation--oht-数据与模型环境">OHT 数据与模型环境</a></li><li><a href="#doc-docs-guides-installation--预训练与-rlbench--colosseum--gembench">预训练与 RLBench / COLOSSEUM / GemBench</a></li></ul></nav><div class="doc-body"><blockquote>
@@ -5086,10 +5110,218 @@ python -m pytest -q tests/test_role_feature_config.py tests/test_mixed_role_supe
 这不代表角色准确率或闭环收益。完整 PaliGemma/CUDA 训练和模拟器闭环仍需在目标环境验收。</p>
 <p>函数路径统一见<a href="#doc-docs-reference-code-map--policy-数据流">代码索引</a>，架构、teacher 隔离和后续设计统一见<a href="#doc-docs-design-role-relation-prior">主设计</a>。</p>
 </div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/guides/object-conditioning.md · SHA-256：b0662e2497d5</p></details></article>
-<article class="book-document" id="doc-docs-oht-training"><header><h3 id="doc-docs-oht-training--oht-模型训练与评估">OHT：连续轨迹模型与训练</h3><p class="doc-introduction">先看已确认 regression_state 基线及证据边界，再看动作表示、状态注入、损失和运行命令。</p></header><nav class="doc-toc" aria-label="OHT：连续轨迹模型与训练的章节"><ul><li><a href="#doc-docs-oht-training--2026-11-20-轨迹排查后的处理顺序">2026-11-20 轨迹排查后的处理顺序</a></li><li><a href="#doc-docs-oht-training--已确认基线与交接">已确认基线与交接</a></li><li><a href="#doc-docs-oht-training--连续轨迹模型">连续轨迹模型</a></li><li><a href="#doc-docs-oht-training--训练与评估">训练与评估</a></li><li><a href="#doc-docs-oht-training--单关键点与物体辅助">单关键点与物体辅助</a></li><li><a href="#doc-docs-oht-training--单动作表示">单动作表示</a></li></ul></nav><div class="doc-body">
+<article class="book-document" id="doc-docs-oht-training"><header><h3 id="doc-docs-oht-training--oht-模型训练与评估">OHT：连续轨迹模型与训练</h3><p class="doc-introduction">先看已确认 regression_state 基线及证据边界，再看动作表示、状态注入、损失和运行命令。</p></header><nav class="doc-toc" aria-label="OHT：连续轨迹模型与训练的章节"><ul><li><a href="#doc-docs-oht-training--真机装轮训练与评估">真机装轮训练与评估</a></li><li><a href="#doc-docs-oht-training--2026-11-25周期关节编码与训练入口修复">2026-11-25：周期关节编码与训练入口修复</a></li><li><a href="#doc-docs-oht-training--2026-11-20-轨迹排查后的处理顺序">2026-11-20 轨迹排查后的处理顺序</a></li><li><a href="#doc-docs-oht-training--已确认基线与交接">已确认基线与交接</a></li><li><a href="#doc-docs-oht-training--连续轨迹模型">连续轨迹模型</a></li><li><a href="#doc-docs-oht-training--smolvlm2-轻量-backbone实验">SmolVLM2 轻量 backbone（实验）</a></li><li><a href="#doc-docs-oht-training--训练与评估">训练与评估</a></li><li><a href="#doc-docs-oht-training--单关键点与物体辅助">单关键点与物体辅助</a></li><li><a href="#doc-docs-oht-training--单动作表示">单动作表示</a></li></ul></nav><div class="doc-body">
 <p>先理解数据流与张量维度，可看<a href="#book-algorithm">交互算法总览（HTML）</a>，切换到 Chunk 回归或 Flow；对象条件分支与当前 V4 chunk 尚未接通。</p>
 <p>当前主线为 <strong>V4 → 关键目标 + 连续 EEF chunk → 离线评估 → IsaacLab</strong>。所有命令从 BridgeVLA 仓库根目录执行，替换示例路径。数据构建/标注见 <a href="#doc-docs-oht-data">data.md</a>，HTTP、客户端、GT 回放和 waypoint 执行见 <a href="#doc-docs-oht-runtime">runtime.md</a>。</p>
 <p>基于当前结果的后续研究动机、候选方向与实验门槛统一见<a href="#doc-docs-design-role-relation-prior--研究动机与候选方向">设计讨论</a>；本页维护已实现模型与运行方法。</p>
+<h4 id="doc-docs-oht-training--真机装轮训练与评估">真机装轮训练与评估</h4>
+<p>真机 <code>assemble_wheel</code> 复用 V4 联合关键目标与 EEF chunk 训练。周期关节编码使用 <code>sin_cos</code>。从下列仿真 checkpoint 初始化时会加载 encoder，并重新初始化周期关节输入的 chunk decoder。真机夹爪使用源包测量端点归一化后的 <code>open01</code>。相机、标签和划分约定见<a href="#doc-docs-oht-data--真机装轮数据">真机装轮数据</a>。</p>
+<h5 id="doc-docs-oht-training--训练入口">训练入口</h5>
+<table>
+<thead>
+<tr>
+<th>配置</th>
+<th>训练设置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../finetune/OHT/configs/oht_real_chunk_v4_periodic_1x16.yaml">16 GB 单卡</a></td>
+<td>batch 1，累积 4 个 microbatch。更新 key head 的输出层和整个 chunk decoder，配置预算 1,000 次优化器更新</td>
+</tr>
+<tr>
+<td><a href="../finetune/OHT/configs/oht_real_chunk_v4_periodic_8x40.yaml">8×40 GB</a></td>
+<td>继承原周期编码联合训练设置和冻结范围。使用 <code>train_chunk_repair.sh</code>，通过 <code>CONFIG</code> 显式选用真机预设</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-bash"># REPLAY 指向已完成并校验通过的真机 V4 replay
+REPLAY=logs/oht-real-v4-20261127/full-train-test-replay
+INIT=finetune/OHT/runs/oht_chunk_v4_delta_state_tcp_guided_8x40/model_epoch_30.pth
+RUN=finetune/OHT/runs/oht-real-wheel-v4-periodic-1x16
+CONFIG=finetune/OHT/configs/oht_real_chunk_v4_periodic_1x16.yaml
+
+python -m finetune.OHT.cli validate --replay &quot;$REPLAY&quot; --workers 4
+python -m finetune.OHT.train --config &quot;$CONFIG&quot; --replay &quot;$REPLAY&quot; --validate-only
+python -m finetune.OHT.train --config &quot;$CONFIG&quot; --replay &quot;$REPLAY&quot; \
+  --init-checkpoint &quot;$INIT&quot; --data-checksum once --output &quot;$RUN&quot;
+
+python -m finetune.OHT.eval open-loop --checkpoint &quot;$RUN/model_last.pth&quot; \
+  --replay &quot;$REPLAY&quot; --split test --samples-per-episode 24 --visualize-every 0 \
+  --output &quot;$RUN/test-open-loop.json&quot;
+</code></pre>
+<p>只跑短测时，可在同一配置目录中新建 YAML，继承 <code>oht_real_chunk_v4_periodic_1x16.yaml</code> 并覆写 <code>optimizer_steps: 8</code>。八卡入口使用 <code>CONFIG=finetune/OHT/configs/oht_real_chunk_v4_periodic_8x40.yaml GPUS_PER_NODE=8 bash finetune/OHT/train_chunk_repair.sh &quot;$REPLAY&quot; &quot;$RUN&quot; &quot;$INIT&quot;</code>，可附加 <code>--check-only</code> 做 CPU 预检。短测或换卡应使用自己的新输出目录。评估 replay 须与 checkpoint 的契约一致，重分组后训练和比较都应使用新契约。</p>
+<h5 id="doc-docs-oht-training--2026-11-27-单卡短测">2026-11-27 单卡短测</h5>
+<p>在 RTX 5080 上用修正版 pilot 训练了 8 次优化器更新，每次累积 4 个真实观测。key 输出层和 decoder 均得到更新，PyTorch 峰值预留显存为 9.45 GiB。这个结果覆盖 16 GB 单卡的短训和权重重载。正式预算和八卡训练仍待实测。</p>
+<p>同一个第 8 步 checkpoint 在 val/test 的每段录像中等距抽样 24 个观测。H4 对应名义 80 ms，表中误差对前 4 个有效动作步取平均。基线对每个动作步均保持当前 TCP 位置。</p>
+<table class="wide-table">
+<thead>
+<tr>
+<th>split</th>
+<th style="text-align:right">录像数 / 抽样观测数</th>
+<th style="text-align:right">H4 平均位置误差</th>
+<th style="text-align:right">保持当前位姿</th>
+<th style="text-align:right">有标注的 key 预测越出工作区</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="split">val</td>
+<td style="text-align:right" data-label="录像数 / 抽样观测数">5 / 120</td>
+<td style="text-align:right" data-label="H4 平均位置误差">4.26 mm</td>
+<td style="text-align:right" data-label="保持当前位姿">3.31 mm</td>
+<td style="text-align:right" data-label="有标注的 key 预测越出工作区">45 / 86</td>
+</tr>
+<tr>
+<td data-label="split">test</td>
+<td style="text-align:right" data-label="录像数 / 抽样观测数">6 / 144</td>
+<td style="text-align:right" data-label="H4 平均位置误差">4.30 mm</td>
+<td style="text-align:right" data-label="保持当前位姿">3.40 mm</td>
+<td style="text-align:right" data-label="有标注的 key 预测越出工作区">61 / 104</td>
+</tr>
+</tbody>
+</table>
+<p>两组的 H4 位置误差均高于保持基线，测试集 key 平均位置误差为 0.76 m。两组的 H4 抽样均未包含目标开闭状态与当前状态不同的预测项。完整 16 步覆盖名义 320 ms，val/test 分别有 3/19 个此类预测项。pilot 的留出录像仍共享部分采集时的辅助参考，实机闭环成功率尚未测量。报告、训练日志和轨迹图位于本机 <code>logs/oht-real-v4-20261127/lineage-check/</code>。</p>
+<h4 id="doc-docs-oht-training--2026-11-25周期关节编码与训练入口修复">2026-11-25：周期关节编码与训练入口修复</h4>
+<h5 id="doc-docs-oht-training--新实验使用连续的周期关节特征">新实验使用连续的周期关节特征</h5>
+<p>新增 <code>chunk_policy.joint_encoding: sin_cos</code>。六个实测关节角直接按弧度计算
+<code>sin(q)</code>、<code>cos(q)</code>，不先换到离训练中心最近的 <code>2π</code> 分支，因此没有该标量分支的切口。
+训练、离线评估和 server 共用 <code>SpatialChunkDecoder</code> 的同一个状态编码函数，
+编码方式保存到 checkpoint 配置，并由 server 的 <code>/model_info.chunk_policy.joint_encoding</code> 公布。</p>
+<p>HTTP/replay 仍传原始 <code>TCP7 + q6 + gripper1</code> 共 14 个状态量；decoder 的状态投影输入改为
+<code>identity_TCP7 + sin(q6)6 + cos(q6)6 + normalized_gripper1</code>，共 20 维。
+<code>identity_TCP7</code> 是局部状态 token 的固定原点/单位姿态；实测 TCP 仍参与局部几何和动作还原。
+周期特征不使用关节分位数的 center/scale，夹爪仍按已保存的夹爪统计归一化。
+该编码把 <code>q</code> 与 <code>q + 2π</code> 视为同一周期位置，不表达机械臂绕圈次数；原始关节角仍用于
+FK、控制和硬/软限位检查，模型不会改写这些实测值。</p>
+<p>未声明 <code>joint_encoding</code> 的旧 checkpoint 默认 <code>scalar</code>，完整保留原有标量归一化和分支对齐语义。
+新配置只适用于 spatial chunk。编码变化会改变输入含义和投影维度，不能用旧 run 的 <code>--resume</code>；
+<code>--init-checkpoint</code> 只保留 encoder，整个 decoder 重新初始化，并在启动日志中打印原因。
+这不是将旧 decoder 权重静默套进新输入，也不会让旧 epoch-30 checkpoint 自动获得修复。</p>
+<p>新增 <code>oht_chunk_v4_delta_state_tcp_guided_periodic_8x40.yaml</code> 继承 calibrated 配置，
+只增加周期编码，保留原 loss/LR，作为编码修复的独立对照。
+<code>oht_chunk_v4_delta_state_tcp_guided_repair_8x40.yaml</code> 也启用周期编码，并保留下面的
+motion loss、学习率和梯度裁剪候选。关节编码修正不要求重采全部原始轨迹；此前夹爪标定修正
+仍须使用新建、全量校验通过的完整 replay。本次没有重建 replay，也没有启动训练。</p>
+<p>这修复了已确认的输入切口，不等于已经解决早期渐进偏离或完成完整任务。
+本次没有新增恢复示范、视觉增强或控制器改动，这些仍须分别验证。
+验证结果：周期编码专项 36 项通过，完整 OHT 回归 1658 项通过、10 项跳过。
+真实保存状态的边界特征变化从约 2.453 降至 0.000200；旧 epoch-30 的 decoder 输出保持兼容。
+这些是编码与接口正确性检查，没有训练新的周期编码策略，也不代表新策略闭环任务通过。</p>
+<p>2026-11-26 后续分析将默认训练入口收敛为 <strong>periodic-only</strong>：同一标定数据上只改变已确认
+有缺陷的关节编码，保留原 loss/LR；组合 repair 通过 <code>CONFIG=...repair_8x40.yaml</code> 显式选择。
+在 frame80/120 的偏离态中，仅由当前姿态变化运输原局部运动造成的 H4 位置差为
+0.230/0.464 mm，模型局部增量改变项为 1.606/2.051 mm。两组真实短闭环的全部关节均未发生
+换圈，说明早期预测恢复不足仍独立存在，不能认为修完周期编码就已解决。该分解是算术归因，
+不是正确恢复动作的 oracle；不能据此认定某个 loss 是唯一原因。</p>
+<h5 id="doc-docs-oht-training--先前诊断与训练候选">先前诊断与训练候选</h5>
+<p>后续恢复诊断进一步缩小了问题范围。原 epoch-30 在四组一秒真实反馈对照中，
+从示教 frame80/120 启动的最近路径误差约 1.5/2.8 mm；恢复原闭环偏离状态后，
+误差由约 16.6/32.3 mm 增至 43.6/76.7 mm。两组偏离初态的前 16 个控制 tick
+均未使用惯性正则化、平均对模型目标的跟踪误差仅 0.217/0.207 mm，但路径偏差已经增加。
+这证明在这组初态下，预测目标与反馈恢复存在问题，不能归咎于单纯跟踪失败；
+它没有证明某个 loss 是唯一根因。后半段仍有惯性正则化与非零跟踪误差，控制耦合尚在。
+episode 0 属于训练集，四个短时 trial 不是 held-out 泛化或完整任务成功率。</p>
+<p>训练修复还须检验对偏离状态的恢复监督与视觉稳定性。仅调 loss、学习率或裁剪梯度，
+不保证学到未覆盖的恢复行为。恢复数据应包含同步的实际 RGB-D、关节/TCP 与可执行的
+纠正轨迹，标签仍遵循实测后续 TCP 语义，不能用不一致的观测或未经执行验证的动作充当恢复样本。
+目前没有生成恢复训练集，也没有启动新训练。</p>
+<p>继续使用 K=16、H=4 的 delta-pose chunk；执行时只用模型输出，不改成关键目标规划器。
+新的 <code>oht_chunk_v4_delta_state_tcp_guided_repair_8x40.yaml</code> 继承 calibrated + motion 配置，
+使用上述 20 维周期状态投影，保持 TCP crop、真实 60 Hz 动作标签和联合 key/chunk 训练，另外把学习率降到
+2e-5，并在完整梯度累积、DDP 同步后以 <code>max_grad_norm=1</code> 裁剪。非有限梯度会在 optimizer
+更新前报错，日志 <code>chunk_grad_norm_before_clip</code> 记录裁剪前范数。旧配置默认不裁剪，旧模型推理不变。
+这些是待训练、待验证的修复候选，不能据此宣称新策略已经正常完成任务。</p>
+<p>旧目标的姿态 chordal MSE 未按角度尺度归一化；1° 的单轴误差约为 6.77e-5，
+motion 配置按 1° 缩放后约为 0.222。尺度变化约 3283 倍，因此单独提供更保守的优化器配置。
+这说明旧目标对小角度误差的惩罚弱，不能单凭损失公式认定它是闭环失败的唯一原因。
+旧 replay 的训练锚点中，H=4 末点位移 ≥1 mm 的比例约 94.67%，同时位移 &lt;1 mm 且
+姿态变化 &lt;1° 的比例约 5.33%；目前没有证据把失败归因于“大部分样本静止”，本次不加静止/运动重采样。</p>
+<p>本次实际对照：稳定 OSC 的 GT 回放完成 2028 个控制 tick（33.8 s），平均位置跟踪误差
+4.00 mm、平均姿态误差 0.291°；原 epoch-30 模型实时闭环 H=4 在约 17.9 s 阻塞，
+H=16 在 4.45 s 因跟踪误差停止（末次请求时刻为 4.27 s）。这次单集 H=16 对照未改善轨迹，
+不能据此推广到所有执行频率。GT 跟踪通过也不等于全部控制问题已解决或模型任务通过。
+原测试约 2 s 时 TCP 已偏离整条示教空间路径 32.32 mm，当前前缀对模型目标的末点跟踪误差
+仅 0.142 mm；首次请求力矩超限在 2.45 s。已发现的控制异常不能单独解释最初的偏离。
+起始偏离的原因仍未隔离，loss、学习率和梯度裁剪均是未验证候选；单元测试通过不能证明其任务收益。
+完整原始审计为 100 个有效 episode；按用户要求已停止新 replay 构建，没有启动训练。
+<code>logs/oht-calibrated-replay-20261125/replay-source-v4</code> 是未完成产物，禁止用于训练。</p>
+<p>后续执行时，先用上面的重建脚本生成一个<strong>新的</strong>完整 replay，再运行以下入口。
+8×40 GB 是训练预算；当前单张 16 GB 仿真卡未验证能运行联合训练。</p>
+<pre><code class="language-bash">conda activate bridgevla
+# 换成下一次重建成功、存在 complete.json 的目录；不要填写 raw 根目录。
+REPLAY=finetune/OHT/replays/seg-calibrated-v4-20261125/replay-source-v4
+INIT=finetune/OHT/runs/oht_chunk_v4_delta_state_tcp_guided_8x40/model_epoch_30.pth
+NEW_RUN=finetune/OHT/runs/oht_tcp_guided_periodic_v1
+
+# 仅展示命令，不读取 replay、不训练。
+bash finetune/OHT/train_chunk_repair.sh &quot;$REPLAY&quot; &quot;$NEW_RUN&quot; &quot;$INIT&quot; --dry-run
+# CPU：验证所有 split、完整性、端点、配置、训练归一化；不构建模型、不训练。
+bash finetune/OHT/train_chunk_repair.sh &quot;$REPLAY&quot; &quot;$NEW_RUN&quot; &quot;$INIT&quot; --check-only
+# 在相应训练机执行：重复检查通过后才启动新训练。
+GPUS_PER_NODE=8 bash finetune/OHT/train_chunk_repair.sh &quot;$REPLAY&quot; &quot;$NEW_RUN&quot; &quot;$INIT&quot;
+</code></pre>
+<p>入口使用 <code>PYTHON_BIN</code> 对应环境里的 <code>torch.distributed.run</code>，避免误用其他 conda 环境的
+<code>torchrun</code>。默认 periodic 配置只改变关节编码。组合 loss/LR/梯度裁剪实验须使用独立的新 run：</p>
+<pre><code class="language-bash">CONFIG=finetune/OHT/configs/oht_chunk_v4_delta_state_tcp_guided_repair_8x40.yaml \
+  bash finetune/OHT/train_chunk_repair.sh &quot;$REPLAY&quot; \
+  finetune/OHT/runs/oht_tcp_guided_repair_periodic_v1 &quot;$INIT&quot; --check-only
+
+# 后续在相应训练机执行；本次未执行训练。
+CONFIG=finetune/OHT/configs/oht_chunk_v4_delta_state_tcp_guided_repair_8x40.yaml \
+  GPUS_PER_NODE=8 bash finetune/OHT/train_chunk_repair.sh &quot;$REPLAY&quot; \
+  finetune/OHT/runs/oht_tcp_guided_repair_periodic_v1 &quot;$INIT&quot;
+</code></pre>
+<p>仍可用 <code>CONFIG=...calibrated_8x40.yaml</code> 跑仅修数据的旧标量编码对照，
+或 <code>CONFIG=...motion_8x40.yaml</code> 跑旧标量编码的 motion 对照。<code>--check-only</code> 不加载大 checkpoint，
+权重兼容性仍在实际初始化时检查。新的归一化若改变 decoder 输入/输出语义，现有逻辑会重建 decoder，
+保留 encoder，并输出初始化原因；编码切换同样重建整个 decoder，不强行复制旧归一化或伪装成恢复训练。</p>
+<p>验收顺序：新 replay 全量校验 → 完整 held-out episode 的 H=1/4/16 位置/姿态与静止基线对照
+→ 同一 native 环境的 GT 回放 → 实时五相机闭环。真实闭环须检查轮子是否脱轴、搬运并释放到盘上，
+同时保留阻塞/跟踪失败和关节力矩日志；仅没有异常或提前停止不算任务通过。</p>
+<h5 id="doc-docs-oht-training--与旧单关键点模型的同观测对照">与旧单关键点模型的同观测对照</h5>
+<p><code>baseline-eef-8gpu-s0/model_last.pth</code> 是下一夹爪事件的绝对 EEF 关键目标模型，
+实际完成 100 epoch / 20,800 optimizer steps。用户反馈是轨迹更稳，但未完整完成任务。
+本次把它用于相同 62 份新采集的五相机 RGB-D/物理状态；两模型分别按自身 contract
+重算夹爪输入并保留各自点云 ROI。比较对象为旧单目标与 epoch-30 的 <code>key_action</code>，
+不把关键目标和 H=4 连续动作误差混算，也没有运行旧模型完整真实闭环。</p>
+<p>48 个关节 ±0.01 rad 扰动样本的关键目标位置变化均值为旧模型 1.66 mm、chunk 关键点头
+1.27 mm，最大值为 3.87/3.16 mm；两者姿态及夹爪输出均未改变。同姿态单次重复渲染本身
+也产生最高 3.16/2.23 mm 的关键点变化，因此不能据此声称统计显著优势。
+这组早期观测未显示 chunk 关键目标头明显退化；已有真实反馈失败仍发生于连续 chunk
+动作/执行反馈路径，不足以独立区分 decoder、输入分布、监督覆盖和控制耦合的贡献。</p>
+<p>旧模型默认 waypoint 保持目标直到抵达后才更新，chunk 每四个控制 tick 重预测；
+执行方式可能影响轨迹观感。旧模型还使用另一批 v423 原数据、四任务、空间增强、冻结 Gemma
+前 6 层，chunk 则使用 v423-seg 单任务、关闭空间增强、冻结前 16 层。没有完成统一控制器的
+任务对照和训练消融前，不能将差异唯一归因于 chunk 结构或某个 loss。新训练配置仍是候选。
+原始推理、配对指标和可视化保存在
+<code>logs/oht-epoch30-closedloop-20261125/baseline_comparison/</code>。</p>
+<h5 id="doc-docs-oht-training--后续机理核查关节分支切口与执行速度">后续机理核查：关节分支切口与执行速度</h5>
+<p>已确认一个具体的输入编码问题。<code>spatial_chunk.py</code> 将关节角对齐到离训练中心最近的
+2π 分支；q6 中心约 -2.58965 rad，切口在 +0.551943 rad。原真实闭环在
+3.8667 s 首次跨过该切口，4.0 s 又切回；它不能解释切口前两秒的渐进偏离。
+训练数据也有少量跨切口状态，15222 个训练锚点中仅 9 个进入换圈分支；这并非纯部署时新增的编码。</p>
+<p>实际重渲染的两份状态中，q6 仅相差 0.0002 rad，TCP 差 0.033 mm / 0.011°，
+关键目标完全相同，H=4 输出却相差 14.24 mm / 3.02°。固定全部视觉和其他状态、
+只换 q6 数值，H=4 仍跳 13.84 mm / 3.09°，16 步夹爪均从开变关。
+仅在 CPU 机理消融中令该处 q6 特征局部连续，H=4 跳变降到 0.0022 mm / 0.00063°，
+夹爪翻转消失。因此这个切口能直接造成输出不连续；对整段闭环失败的贡献仍须修复后配对实测。
+局部消融 hook 破坏全局 2π 编码约定，<strong>没有部署，也不能直接作为在线修复</strong>。</p>
+<p>上述诊断阶段没有更改生产编码或训练新模型。随后已加入本节开头的 <code>sin_cos</code> 正式实现与
+训练配置，训练和 server 使用同一输入契约，旧 checkpoint 继续按 <code>scalar</code> 处理。
+不能把临时 hook 当作修复，也不能只改旧 checkpoint 的在线归一化；新编码尚未通过新模型训练
+和真实闭环任务验收，早期偏离的唯一训练原因仍未确认。</p>
+<p>另外已完成四组关闭速度前馈的一秒真实反馈对照，模型、初始 q/TCP/夹爪和稳定 OSC 均相同。
+两个偏离初态的路径距离仍由 16.58/32.32 mm 增至 21.98/37.12 mm；FF-on 对应为
+43.56/76.69 mm。FF-off 的实际路径速度降至 6.25/32.38 mm/s，FF-on 为 55.30/116.19 mm/s，
+目标跟踪滞后变大。较小最终偏差包含低速与滞后影响，不能称恢复修复或直接据此关闭前馈。
+首次预测仍有 0.053–0.402 mm 的 H4 差异，来自少量渲染变化；这不是逐像素相同输入的重复试验。</p>
+<p>连续支路训练使用 prediction/eval 路径，配置中的 <code>img_aug_2</code> 只在独立 key-loss 支路开启；
+replay/sampler 没有专门构建模型偏离后的恢复样本。新损失配置没有自动补足这些覆盖。
+本次未发现 delta encode/decode、未来帧偏移或 regression 训练/部署路由硬错误；
+现有逐帧 oracle 的各相位误差接近，也不支持仅将 sample_stride=10 视为根因。
+机理消融、FF 实测与训练分布审计统一保存在
+<code>logs/oht-epoch30-closedloop-20261125/decoder_audit/index.html</code>。</p>
 <h4 id="doc-docs-oht-training--2026-11-20-轨迹排查后的处理顺序">2026-11-20 轨迹排查后的处理顺序</h4>
 <p>当前应分别处理控制跟踪、派生数据标签和模型预测。客户端新增
 <code>--chunk-velocity-feedforward</code>：为原生固定基座 OSC 提供相邻预测目标的速度参考，
@@ -5132,6 +5364,10 @@ PYTHON_BIN=python bash finetune/OHT/prepare_seg_motion_replay.sh \
 <tr>
 <td>正常夹爪端点、观测/关键帧/action 标签修正</td>
 <td>需要在新 replay 上启动新 run</td>
+</tr>
+<tr>
+<td><code>joint_encoding: sin_cos</code> 连续周期编码</td>
+<td>需要新 run；旧 chunk 初始化仅保留 encoder，整个 decoder 重置</td>
 </tr>
 <tr>
 <td>motion 候选的损失尺度/前 H 步权重</td>
@@ -5281,7 +5517,7 @@ H 步误差按有效目标点逐点计算后平均，不是 H 步误差之和。
 <ol>
 <li>当前多视角 RGB-D/指令经 BridgeVLA，预测关键目标并产生 coarse 全局与 refine 局部特征；refine 围绕预测 key 裁剪。</li>
 <li>将视觉 patch 对应的可见表面 XYZ、有效性、view/scale 标识送入 decoder。</li>
-<li>当前 TCP 定义局部坐标，归一化 q6/夹爪与门控 key 注入动作 block。</li>
+<li>当前 TCP 定义局部坐标，按 checkpoint 的 <code>joint_encoding</code> 编码 q6，归一化夹爪并与门控 key 注入动作 block。</li>
 <li>预测 K 个未来动作并还原 world EEF；客户端按实际 dt 消费前 H 项，执行规则见 <a href="#doc-docs-oht-runtime">runtime.md</a>。</li>
 </ol>
 <p>key 只是方向条件，可以位于 K 步窗口之外，不要求 chunk 末点到达它。第一点监督真实 <code>t+dt</code>，不强制等于当前 TCP。V4 标签、padding、缺帧及 no-key 尾段契约见 <a href="#doc-docs-oht-data">data.md</a>。</p>
@@ -5309,7 +5545,11 @@ coarse/fine 特征 + 实测状态 token ────────────┤
 <p>训练 loss、数据、K/H、冻结和预算继承 delta_state；不加入朝 key 的直线插值、每步距离递减或
 窗口终点到达约束，因此允许示范中的绕行。预测离散 key/crop 仍 detach，新增条件不把 chunk
 梯度反传到离散关键目标坐标。该实验需要新 run 训练，现有 V4 replay 可直接复用，无需重建数据。</p>
-<p>q6 使用 train 1%/99% 分位数的中点/半区间归一化，scale 下限 0.1 rad；实测夹爪固定 center=0.5、scale=0.5。不裁剪分位区间外值；scale&lt;π 的关节仅在模型特征中对齐到最接近训练中心的 2π 分支，原始测量和物理控制不变。原始 TCP 状态保留用于坐标恢复。</p>
+<p>旧 <code>joint_encoding: scalar</code> 使用 train 1%/99% 分位数的中点/半区间归一化 q6，scale 下限
+0.1 rad；不裁剪分位区间外值，scale&lt;π 的关节在模型特征中对齐到最接近训练中心的 2π 分支。
+新 <code>sin_cos</code> 使用原始弧度的正弦和余弦，不做这项分支对齐或关节分位数缩放。
+两者的实测夹爪均采用保存的 center=0.5、scale=0.5；原始测量和物理控制不变，
+原始 TCP 状态保留用于坐标恢复。周期编码的新配置与兼容边界见<a href="#doc-docs-oht-training--新实验使用连续的周期关节特征">本次修复</a>。</p>
 <h5 id="doc-docs-oht-training--几何与空间-attention">几何与空间 attention</h5>
 <p>点云渲染在原 RGB 后附加 XYZ/覆盖通道，共享 z-buffer、splat 和抗锯齿，不重复渲染或修改 RGB/correlation/depth。patch 池化预乘 XYZ 与覆盖再相除，无有效表面则屏蔽；world 原点真实表面仍有效，token 顺序为 view→row→column。</p>
 <p>coarse 撤销全局 cube 变换；refine 先撤销实际预测 crop，再撤销 cube。世界米坐标转为 <code>R_0ᵀ(x_world-p_0)</code>，按 <code>geometry_scale=0.25 m</code> 缩放。这统一 decoder 几何定义，不使上游 VLM 成为严格 SE(3) 等变模型。</p>
@@ -5442,7 +5682,7 @@ coarse/fine 特征 + 实测状态 token ────────────┤
 </tr>
 <tr>
 <td>q6/夹爪统计</td>
-<td><code>proprio_normalization.json</code>、<code>config.chunk_proprio_normalization</code>，同时为 decoder buffer</td>
+<td><code>proprio_normalization.json</code>、<code>config.chunk_proprio_normalization</code>，同时为 decoder buffer；<code>sin_cos</code> 的周期关节特征不使用关节分位数缩放</td>
 </tr>
 </tbody>
 </table>
@@ -5489,6 +5729,67 @@ coarse/fine 特征 + 实测状态 token ────────────┤
 <p>flow_state 再加本体归一化、逐层状态与 key gate，regression_state/delta_state 从这里分出。旧 checkpoint 仍按保存配置解释。基础 token decoder 与 spatial/state 坐标不同，不能混称相同结构。</p>
 <p>对照固定数据划分、输入、初始化、seed、预算和执行器；K=1/H=1、K=16/H=1 与 H=4 分开测。删显式 key embedding 仍保留 key-crop，不是“全部无 key”；若检验全部 key 条件，应共用全局特征/裁剪规则。GT-key chunk 单列 privileged 上界，不以辅助 loss 或热图观感证明闭环收益。</p>
 <p>时间采样参考 <a href="https://arxiv.org/abs/2410.24164">pi0</a>，相关方法另见 <a href="https://proceedings.mlr.press/v229/xian23a.html">ChainedDiffuser</a>、<a href="https://3d-diffuser-actor.github.io/">3D Diffuser Actor</a>。时序卷积、物理差分与尺度分离为本仓库设计，不是原样复现。</p>
+<h4 id="doc-docs-oht-training--smolvlm2-轻量-backbone实验">SmolVLM2 轻量 backbone（实验）</h4>
+<p>两份轻量配置从 <code>lerobot/smolvla_base</code> 读取 SmolVLM2 backbone。它们只取视觉编码器、connector 和语言模型权重，
+继续使用 BridgeVLA 的多视角热图、两级定位和 chunk decoder。配置和 processor 来自 SmolVLA 的
+<code>vlm_model_name</code>，即 <code>HuggingFaceTB/SmolVLM2-500M-Video-Instruct</code>。这一步只读取配置和 processor 文件，
+完整的 SmolVLM2 权重无需另行下载。<a href="https://huggingface.co/lerobot/smolvla_base/blob/main/config.json">SmolVLA 配置</a></p>
+<table>
+<thead>
+<tr>
+<th>配置</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../finetune/OHT/configs/oht_smolvlm2_500m.yaml">oht_smolvlm2_500m.yaml</a></td>
+<td>单关键点 EEF</td>
+</tr>
+<tr>
+<td><a href="../finetune/OHT/configs/oht_chunk_v4_smolvlm2_500m.yaml">oht_chunk_v4_smolvlm2_500m.yaml</a></td>
+<td>V4 delta-state TCP-guided joint key/chunk</td>
+</tr>
+</tbody>
+</table>
+<p>两份配置均保留前 16 个语言层、冻结其中前 8 层和视觉编码器，训练 connector、后 8 层及策略头，
+开启 gradient checkpointing。截断后 backbone 参数量少于完整 500M 模型；总策略还包含热图和动作头。
+<code>freeze_backbone_prefix_layers</code> 是 OHT 的通用冻结设置；Smol 配置将旧的
+<code>freeze_gemma_prefix_layers</code> 设为 0。<code>efficient_paligemma_forward</code> 和
+<code>gpu_paligemma_preprocessing</code> 均须关闭，Smol 路径直接调用多模态 core，不计算词表 logits。</p>
+<p>渲染图仍为 224×224；processor 将每个视角单独缩放到 512×512，关闭 tiling，保持视角顺序。
+RGB 扰动在转为 8 位图像前裁剪到 <code>[0, 1]</code>，以避免越界值回绕。
+使用原生 8×8、960 维 tokens，热图头以 <code>img_patch_size: 28</code> 学习上采样到 224×224，
+不对 tokens 做网格插值。chunk 的 XYZ/validity 按同一原生网格池化。
+动作头按网格单元的中心采样 waypoint 特征。图像边缘取最近的 token，图外投影的视角不提供局部特征。
+指令放在图片之前，使 causal decoder 的图像特征可以读取指令；不同视角之间仍遵循 causal attention，
+与 PaliGemma 的注意力方式不同。
+启用 gradient checkpointing 时，V4 joint 的预测分支保持评估模式，并在反向传播时重算编码。</p>
+<p>安装 <a href="../finetune/OHT/requirements-model.txt">OHT 模型环境依赖</a>，包括新增的 <code>num2words</code>。
+运行以下 Linux/Bash 示例前，设置已有 V4 replay 路径：</p>
+<pre><code class="language-bash">REPLAY=/path/to/replay-source-v4
+GPUS_PER_NODE=1 bash finetune/OHT/train_8x40.sh \
+  --config finetune/OHT/configs/oht_chunk_v4_smolvlm2_500m.yaml \
+  --replay &quot;$REPLAY&quot; \
+  --log-dir exp/OHT --exp-id oht-smolvlm2-500m-s0
+</code></pre>
+<p><strong>首次训练不传 <code>--pretrain-path</code>、PaliGemma 的 <code>--init-checkpoint</code> 或 <code>--resume</code>。</strong>
+热图头、动作头和 chunk decoder 从新训练。训练机上已有 <code>smolvla_base_org</code> 时，将以下字段合并到现有 <code>mvt</code>。</p>
+<pre><code class="language-yaml">mvt:
+  backbone_model_id: &quot;/path/to/lerobot/smolvla_base_org&quot;
+  backbone_assets_id: &quot;/path/to/HuggingFaceTB/SmolVLM2-500M-Video-Instruct&quot;
+</code></pre>
+<p><code>backbone_model_id</code> 指向含 <code>config.json</code> 和 <code>model.safetensors</code> 的 SmolVLA 目录。
+<code>backbone_assets_id</code> 是可选的 SmolVLM2 配置、图像 processor 和 tokenizer 目录。若这些文件已在 Hugging Face 缓存，
+可省略该字段。也可以直接使用原始 SmolVLM2，把它的目录或 ID 填入 <code>backbone_model_id</code>，省略 <code>backbone_assets_id</code>。</p>
+<p>模型类型、模型来源、可选的配置来源和层数写入 checkpoint。恢复旧实验时沿用该实验的 <code>mvt</code> 设置，
+例如原来使用 <code>HuggingFaceTB/SmolVLM2-500M-Video-Instruct</code>，就继续使用原 ID 或保存时的原路径。部署入口按保存的配置重建主干。</p>
+<p>已用官方 processor 验证三视角输入，并核对官方 checkpoint 的全部张量名称和形状。
+CPU 验证使用真实小型 Transformers SmolVLM，覆盖 BF16 前向、空间对齐、边缘采样、
+梯度检查点及 V4 联合训练的一次更新与权重重载。渲染测试使用 CPU 替代实现。
+未运行完整 500M 权重的 CUDA 训练、吞吐测试或机器人闭环；不能据参数量保证更快或保持成功率。
+512px 视觉编码和 coarse/refine/TCP 的多次前向仍有开销。
+在同一数据划分上比较定位误差、闭环成功率、单步延迟与峰值显存，GPU batch 以实测为准。</p>
 <h4 id="doc-docs-oht-training--训练与评估">训练与评估</h4>
 <h5 id="doc-docs-oht-training--环境与路径">环境与路径</h5>
 <p>使用已安装 PyTorch/CUDA、Transformers、PaliGemma 与 point-renderer 的 BridgeVLA 环境，见<a href="#doc-docs-guides-installation">安装说明</a>。附加依赖：</p>
@@ -5671,7 +5972,7 @@ EXP=oht-seg-v4-regression-state-s0
 </tr>
 </tbody>
 </table>
-<p>结构、状态/本体归一化或动作尺度变化时 init 新 run，保留 encoder、重建 decoder；允许的 loss/采样设置变化可保留 decoder。<code>spatial_key_token</code> 只改变路由，可在 init 新 run 时保留兼容 decoder，首次启用时重置共享 key gate；边界由 <code>load_chunk_weights()</code> 检查。单关键点 checkpoint 只初始化匹配 data profiles/标定的 encoder，不能 resume 为 chunk。frozen_key 必须加载已训练网络。</p>
+<p>结构、<code>joint_encoding</code>、状态/本体归一化或动作尺度变化时 init 新 run，保留 encoder、重建整个 decoder；允许的 loss/采样设置变化可保留 decoder。<code>spatial_key_token</code> 只改变路由，可在 init 新 run 时保留兼容 decoder，首次启用时重置共享 key gate；边界由 <code>load_chunk_weights()</code> 检查。单关键点 checkpoint 只初始化匹配 data profiles/标定的 encoder，不能 resume 为 chunk。frozen_key 必须加载已训练网络。</p>
 <pre><code class="language-bash">RUN=/path/to/actual/run
 GPUS_PER_NODE=2 bash finetune/OHT/train_8x40.sh \
   --config &quot;$CONFIG&quot; --replay &quot;$OUT/replay-source-v4&quot; \
@@ -5775,7 +6076,7 @@ python -u -m finetune.OHT.eval open-loop \
   --output &quot;$OUT/eval/regression-state-val.json&quot;
 </code></pre>
 <p>先检查少量样本可加 <code>--limit 8 --visualize-every 1</code>，正式去掉 limit；默认每 50 样本保存图，0 关闭。报告/图片用新路径，默认图目录为 <code>&lt;报告名&gt;_visualizations/</code>。V4 <code>index.html/sample_*/chunk.png/npz</code> 展示轨迹及可用 coarse/refine 图，JSON 按未来 offset 统计误差、有效数与 key 指标。</p>
-<p>完整 episode 误差统计使用同一入口，不加 <code>--limit</code>；可选 <code>--task assemble_left --episode-index 7</code> 筛选，编号必须存在于指定 val/test split，两项均可重复传入。单关键点使用其原 replay；V4 chunk 使用 <code>replay-source-v4</code>，入口按 checkpoint 自动区分：</p>
+<p>快速比较 checkpoint 时可用 <code>--samples-per-episode 16</code> 在每个选中 episode 内等距取可用观测，抽样与动作标签无关，并与 <code>--limit</code> 互斥。完整 episode 统计可省略这两个参数；可选 <code>--task assemble_left --episode-index 7</code> 筛选，编号必须存在于指定 val/test split，两项均可重复传入。单关键点使用其原 replay；V4 chunk 使用 <code>replay-source-v4</code>，入口按 checkpoint 自动区分：</p>
 <pre><code class="language-bash">python -u -m finetune.OHT.eval open-loop \
   --checkpoint &quot;$RUN/model_last.pth&quot; \
   --replay &quot;$OUT/replay-source-v4&quot; --split val \
@@ -5785,11 +6086,13 @@ python -u -m finetune.OHT.eval open-loop \
 <p>报告保留原均值，新增 <code>statistics</code>：min/max、mean、总体 std、RMSE、median、p05/p25/p75/p90/p95/p99；位置单位 m、旋转为 SO(3) 测地角度 °（不是欧拉角分量误差），joint 模式为 rad，另有 XYZ/各关节 signed bias、MAE 和分布、夹爪准确率及错误数。<code>within_tolerance</code> 分别报告位置 ≤5/10/20/50 mm、旋转 ≤1/5/10° 的比例，不代表任务成功率，分位数也不是均值的置信区间。</p>
 <p><code>per_episode[&quot;task/000007&quot;]</code> 含覆盖率、帧范围及完整性；<code>episode_coverage</code> 以选中 split 的 replay 索引为分母，limit 截断和未运行 episode 不会算完整。<strong>完整指该 episode 所有可用 replay 观测，非原始视频全部帧</strong>；被构建时跳过的窗口或 stride 未采样帧不会补出。<code>episode_macro</code> 对完整 episode 等权，旧全局均值仍按样本/预测项加权。</p>
 <p>V4 每个 episode 分开保存 <code>all_actions</code>、<code>per_offset</code>、<code>key_goals</code> 和 <code>executed_prefix_forecasts</code>（offset ≤模型 execute_horizon 的预测，非实际执行）。重叠 chunk 另外提供 <code>timeline_actions</code> / <code>timeline_predictions</code>：同一目标帧固定选最近一次真实观测发出的预测，不选误差最小者、不平均、不补缺失帧；无效 padding 排除。它是 teacher-forced 时间轴，<strong>不是把预测动作执行一整集后的累计漂移</strong>。详细逐 episode / 逐帧结果保存在 JSON，终端不展开 <code>per_episode</code>。</p>
+<p>V4 汇总的 <code>stationary_gripper_accuracy</code> 表示始终保持当前夹爪开闭状态的准确率。<code>gripper_change_accuracy</code> 只按目标开闭状态与当前状态不同的有效预测项计算，同时查看 <code>gripper_change_samples</code>；分母为零时准确率为 <code>null</code>。</p>
 <p>PNG 热图逐视图拉伸，不能用颜色比较置信度。采样计时含诊断载荷采集、图片写盘在外；<code>--progress-interval 5</code> 调心跳，<code>--quiet</code> 关闭。首次推理可能构建反投影缓存，结合后续速度和 GPU 指标判断，不以心跳证明 GPU 正在计算。</p>
 <p>离线误差不等于闭环成功率；闭环、模型/GT 回放、任务评分与自定义工厂见 <a href="#doc-docs-oht-runtime">runtime.md</a>。原生客户端默认 <code>--score none</code> 不报成功率，实际成绩须有真实初始化、成功条件和完整 cases，失败保留分母。</p>
 <p>open-loop 每次从记录的真实当前观测预测，上一预测不会改变下一输入；closed-loop 的下一观测则来自
-实际执行后的状态，跟踪偏差、接触和预测误差都可能改变后续条件。默认 K=16、dt=1/60 只覆盖约
-0.267 秒，短片段位置误差小不能单独证明任务会持续推进；应同时查看前 H 项误差、运动方向及
+实际执行后的状态，跟踪偏差、接触和预测误差都可能改变后续条件。以 replay 契约中的 <code>action_dt</code> 计算窗口。
+仿真 60 Hz replay 的 K=16 覆盖约 0.267 秒，真机装轮的 K=16 覆盖名义 0.320 秒。
+判断动作是否持续推进时，应同时查看前 H 项误差、运动方向及
 保持当前 TCP 的对照。离线准确而在线来回摆动时，优先核对同状态下的 RGB-D/本体输入、实际跟踪
 及相邻 chunk 的同时间预测变化。<a href="#doc-docs-oht-runtime--v4-chunk">可选时间对齐融合</a> 用于减轻重规划抖动，不能替代这些核对。</p>
 <h5 id="doc-docs-oht-training--paligemma-图像-token-索引报错">PaliGemma 图像 token 索引报错</h5>
@@ -5936,7 +6239,7 @@ agent:
 </code></pre>
 <p>相对继承路径按该 YAML 目录解析。向量模式必须关闭全局 transform_augmentation；action 的 hidden_dim 默认 256，translation/rotation/joint scale 默认 1，auxiliary_translation_weight 默认 1 且需大于 0。这些 scale 是训练归一化，输出还原物理单位，不是控制器 gain。adapter_only 时新动作头仍训练。</p>
 <p>checkpoint 保存完整动作配置，strict load/resume 拒绝不匹配；显式 init 可迁移骨干并在动作设置改变时重建回归头，必须重训。不能只改 EEF 配置就部署为 joint；预算/卡数/RNG 限制沿用<a href="#doc-docs-oht-training--初始化与续训">初始化与续训</a>。完整 CUDA/IsaacLab 四模式仍需现场验收。</p>
-</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/oht/training.md · SHA-256：02d16609a750</p></details></article>
+</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/oht/training.md · SHA-256：b264ea5bb054</p></details></article>
 </section>
 <section class="book-part" id="book-part-4"><h2>4 / 评估、部署与执行</h2><a class="text-small" href="#handbook-home">↑ 全书目录</a>
 <article class="book-document" id="doc-docs-guides-evaluation"><header><h3>Benchmark 闭环评估</h3><p class="doc-introduction">RLBench、COLOSSEUM 和 GemBench 的评估入口；对象条件策略的诊断与统计细节见对象条件策略专节。</p></header><nav class="doc-toc" aria-label="Benchmark 闭环评估的章节"><ul><li><a href="#doc-docs-guides-evaluation--rlbench">RLBench</a></li><li><a href="#doc-docs-guides-evaluation--colosseum">COLOSSEUM</a></li><li><a href="#doc-docs-guides-evaluation--gembench">GemBench</a></li></ul></nav><div class="doc-body"><blockquote>
@@ -6043,15 +6346,18 @@ python3 cal_results.py
 HTTP 与原生 IsaacLab 执行见<a href="#doc-docs-oht-runtime--启动与连接">服务指南</a>。
 离线位姿/轨迹误差不能作为闭环任务成功率。</p>
 </div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/guides/evaluation.md · SHA-256：b7157a88bfbd</p></details></article>
-<article class="book-document" id="doc-docs-oht-runtime"><header><h3 id="doc-docs-oht-runtime--oht-推理执行与回放">OHT：服务、执行与回放</h3><p class="doc-introduction">按 server → client → 请求协议 → 执行器 → GT 回放 → 验收组织，分清物理时钟与墙钟开销。</p></header><nav class="doc-toc" aria-label="OHT：服务、执行与回放的章节"><ul><li><a href="#doc-docs-oht-runtime--启动与连接">启动与连接</a></li><li><a href="#doc-docs-oht-runtime--http-与观测协议">HTTP 与观测协议</a></li><li><a href="#doc-docs-oht-runtime--单目标与-chunk-执行">单目标与 chunk 执行</a></li><li><a href="#doc-docs-oht-runtime--记录初态">记录初态</a></li><li><a href="#doc-docs-oht-runtime--gt-回放">GT 回放</a></li><li><a href="#doc-docs-oht-runtime--排错与验收">排错与验收</a></li></ul></nav><div class="doc-body">
+<article class="book-document" id="doc-docs-oht-runtime"><header><h3 id="doc-docs-oht-runtime--oht-推理执行与回放">OHT：服务、执行与回放</h3><p class="doc-introduction">按 server → client → 请求协议 → 执行器 → GT 回放 → 验收组织，分清物理时钟与墙钟开销。</p></header><nav class="doc-toc" aria-label="OHT：服务、执行与回放的章节"><ul><li><a href="#doc-docs-oht-runtime--真机装轮接口">真机装轮接口</a></li><li><a href="#doc-docs-oht-runtime--启动与连接">启动与连接</a></li><li><a href="#doc-docs-oht-runtime--http-与观测协议">HTTP 与观测协议</a></li><li><a href="#doc-docs-oht-runtime--单目标与-chunk-执行">单目标与 chunk 执行</a></li><li><a href="#doc-docs-oht-runtime--记录初态">记录初态</a></li><li><a href="#doc-docs-oht-runtime--gt-回放">GT 回放</a></li><li><a href="#doc-docs-oht-runtime--排错与验收">排错与验收</a></li></ul></nav><div class="doc-body">
 <p>本页统一说明 VLA server、IsaacLab 在线执行、记录初态与 GT 回放。
 当前 V4 chunk 优先使用新 <code>/predict</code> 服务和原生客户端；V3 单目标与旧 <code>/act</code> 的兼容边界另列。
 数据构建、相机离线诊断见<a href="#doc-docs-oht-data">数据说明</a>，模型配置、动作头训练与 open-loop 指标见<a href="#doc-docs-oht-training">训练说明</a>。</p>
 <p>命令面向 Linux VLA/IsaacLab 服务器；路径、IP、环境名按实际安装替换。
 两台机器同步同一版本代码并激活各自环境，更新 server 代码或 checkpoint 后重启服务。
 客户端每次使用尚不存在的输出目录。CPU 协议测试不能代替真实 CUDA、传感器几何与闭环验收。</p>
-<p>导航：<a href="#doc-docs-oht-runtime--启动与连接">启动与连接</a> · <a href="#doc-docs-oht-runtime--HTTP与观测协议">HTTP/观测</a> · <a href="#doc-docs-oht-runtime--单目标与chunk执行">执行</a> ·
+<p>导航：<a href="#doc-docs-oht-runtime--真机装轮接口">真机装轮</a> · <a href="#doc-docs-oht-runtime--启动与连接">启动与连接</a> · <a href="#doc-docs-oht-runtime--HTTP与观测协议">HTTP/观测</a> · <a href="#doc-docs-oht-runtime--单目标与chunk执行">执行</a> ·
 <a href="#doc-docs-oht-runtime--记录初态">记录初态</a> · <a href="#doc-docs-oht-runtime--GT回放">GT 回放</a> · <a href="#doc-docs-oht-runtime--排错与验收">排错与验收</a>。</p>
+<h4 id="doc-docs-oht-runtime--真机装轮接口">真机装轮接口</h4>
+<p>真机 <code>assemble_wheel</code> checkpoint 的数据和动作契约随权重保存。复用 <code>/predict</code> 时，调用端可使用 <code>bridgevla_prepared_v1</code>，按 <code>/model_info</code> 提供与 replay 一致的两路观测和本体状态。输入包括配准的 RGB、米制深度、UR Base 点云及相机内外参，以及同一机器人时刻的实测 TCP、六关节弧度、归一化夹爪开度和 <code>low_dim_state</code>。pilot 样本已通过该协议的编码和解码检查。真机观测的构建规则见<a href="#doc-docs-oht-data--观测与监督">真机装轮数据</a>。</p>
+<p><code>bridgevla_rgbd_v1</code> 原始观测协议和 IsaacLab 客户端按仿真任务表校验任务。真机 <code>assemble_wheel</code> 未注册在该表。真机 chunk 的 20 ms 动作步长相当于 1.2 个默认 60 Hz 仿真步，现有执行器要求整数比。真机闭环还需要匹配训练的传感器预处理、机器人控制接口、动作时序和成功判据。当前检查覆盖离线推理和 prepared 观测协议，实机闭环待验证。<a href="#doc-docs-oht-training--2026-11-27-单卡短测">真机短测结果</a></p>
 <p><a id="doc-docs-oht-runtime--启动与连接"></a>
 <a id="doc-docs-oht-runtime--安装与启动"></a></p>
 <h4>启动与连接</h4>
@@ -6095,15 +6401,49 @@ GPU_ID=1 bash finetune/OHT/vla_server.sh \
 <p><code>--model-path</code> 接受 checkpoint 文件或含 model_last.pth 的 run 目录；<code>--checkpoint</code> 为互斥别名。
 <code>GPU_ID=1</code> 选物理卡 1，进程内仍用 cuda:0。<code>serve.sh</code> 是同一服务的兼容启动入口。
 模型结构、数据契约、动作、相机和渲染配置从 checkpoint 读取，不另传一份训练 YAML。</p>
-<p>使用 <code>train_quantile</code> 本体状态归一化的 spatial chunk 模型，会在模型输入侧对齐实测关节角的
-<code>2π</code> 分支：当该关节的训练统计区间跨度小于一整圈时，选择最接近训练 <code>center</code> 的等价角。
+<p>spatial chunk 的关节输入编码从 checkpoint 的 <code>chunk_policy.joint_encoding</code> 读取，
+训练、离线评估和在线推理共用同一状态编码函数；server 不提供单独覆盖此配置的开关。
+在 <code>/model_info.chunk_policy.joint_encoding</code> 核对实际加载的方式：</p>
+<table>
+<thead>
+<tr>
+<th>编码</th>
+<th>模型状态投影</th>
+<th>兼容与语义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>scalar</code>（旧文件未声明时的默认值）</td>
+<td>14 维：局部 TCP7 + 归一化 q6 + 夹爪1</td>
+<td>保留旧权重的换圈/归一化语义，存在已确认的分支切口</td>
+</tr>
+<tr>
+<td><code>sin_cos</code></td>
+<td>20 维：局部 TCP7 + sin(q6)6 + cos(q6)6 + 归一化夹爪1</td>
+<td>直接计算原始弧度的周期特征，无标量换圈切口；需要使用此配置训练的新模型</td>
+</tr>
+</tbody>
+</table>
+<p>两种方式的 HTTP/replay 状态仍是原始 TCP7、六个关节角和夹爪开度，共 14 个数值；
+20 维只是 decoder 内部的状态投影。局部 TCP7 使用固定原点/单位姿态，实测 TCP 继续用于
+局部几何、相对关键目标和输出动作还原。<code>sin_cos</code> 的六组周期特征不使用 q 的分位数 center/scale。
+该编码将 <code>q</code> 和 <code>q+2π</code> 视为等价，不编码绕圈次数；实测关节仍保留给 FK、控制器和限位检查。</p>
+<p>旧 <code>scalar</code> 配合 <code>train_quantile</code> 时，会在模型输入侧对齐实测关节角的 <code>2π</code> 分支：
+当该关节的训练统计区间跨度小于一整圈时，选择最接近训练 <code>center</code> 的等价角。
 例如训练 elbow 约为 <code>+1.68 rad</code>，IsaacLab 上报 <code>−4.60 rad</code>，会先对齐再归一化。
 <code>center ± scale</code> 是分位数统计区间，不是硬限位，不能用来开关分支对齐。
 越出统计区间时仍保留对齐，归一化值允许超出 <code>[-1, 1]</code>，不会截断或突然切回原始角度。
 这不是把所有关节包装到 <code>[-π, π]</code>；多圈统计区间不自动选择分支。
-同一路径用于训练、离线评估和在线推理，原始观测、TCP、夹爪开度及控制器关节角保持原值。
-推理首次发生调整时，server 输出 <code>Chunk joint input aligned to training branch</code>，记录原始角度、
-对齐角度和归一化值。已有 checkpoint 可直接使用，无需重建数据或重新训练；更新代码后重启 server。</p>
+这项历史兼容行为保留原始观测、TCP、夹爪开度及控制器关节角的数值。
+<code>scalar</code> 推理首次发生调整时，server 输出 <code>Chunk joint input aligned to training branch</code>，
+记录原始角度、对齐角度和归一化值；<code>sin_cos</code> 不做此分支对齐。
+当前 q6 统计对应的分支切口约为 <code>0.551943 rad</code>，已验证它能触发旧模型动作突变。
+因此旧文件保持兼容不等于该问题被即时修好，不能通过在线覆盖配置将旧权重改成周期编码。
+切换编码必须启动新的训练 run；旧 chunk 仅支持 <code>--init-checkpoint</code> 保留 encoder、重置整个 decoder，
+不能 <code>--resume</code>。新周期配置、数据准备和训练命令见<a href="#doc-docs-oht-training--新实验使用连续的周期关节特征">训练说明</a>。
+此编码修正无需重新采集全部原始轨迹；此前夹爪标定仍需重建完整派生 replay。
+仿真周期配置的完整训练和闭环任务验收仍待完成。</p>
 <table>
 <thead>
 <tr>
@@ -6529,6 +6869,18 @@ checkpoint 或重训。按观测的仿真 timestamp 对齐重叠未来点：例�
 <td>默认关闭；原生固定基座 OSC 的移动目标速度反馈，使用相邻 chunk 目标估计世界坐标 TCP 速度</td>
 </tr>
 <tr>
+<td>--chunk-stable-osc / --no-chunk-stable-osc</td>
+<td>chunk 客户端默认开启原生 OSC 正则化与物理力矩约束；关闭仅用于受控对照或自定义控制器</td>
+</tr>
+<tr>
+<td>--chunk-max-inertia-condition</td>
+<td>1e4，任务逆惯性矩阵正则化后的条件数上限</td>
+</tr>
+<tr>
+<td>--chunk-stall-timeout</td>
+<td>0.5 s，请求前缀位移至少 1 mm、实测路径长度不足 0.1 mm 持续达到此时长后停止；0 关闭该检查</td>
+</tr>
+<tr>
 <td>--chunk-max-feedforward-linear / --chunk-max-feedforward-angular</td>
 <td>前馈速度模长上限，默认 1.5 m/s / 3 rad/s；不放宽目标跳变、跟踪误差或关节力矩限制</td>
 </tr>
@@ -6802,6 +7154,15 @@ python /home/yiwei/BridgeVLA/tools/oht_bridgevla_client.py \
 用于对照抓取接触对机械臂跟踪的影响；只支持 chunk replay，默认仍为 recorded。
 张开指令不保证没有其他机械臂/场景碰撞，该诊断也不评估抓取任务成功。</p>
 <h5 id="doc-docs-oht-runtime--移动目标-osc-跟踪">移动目标 OSC 跟踪</h5>
+<p>chunk 客户端默认启用 BridgeVLA 的 <code>StableOSC</code> 适配器。它在 float64 中求解
+<code>J M^-1 J^T</code>，按特征值自适应增加对角正则项，避免奇异位形附近直接求逆产生巨大力矩。
+运动力矩按各关节物理 effort limit 的剩余空间统一缩放，保留重力补偿；不提高仿真力矩上限。
+仅支持原生固定基座、完整 <code>pose_rel</code> 惯性解耦、无力控制和无 null-space 控制的 OSC。
+设置保存在 <code>run.json.chunk_stable_osc</code>，每个实际 tick 的 <code>tracking_samples.osc</code> 保存
+雅可比条件数、正则项、力矩缩放系数、请求/发送力矩与物理上限。</p>
+<p>持续请求平移但实际无响应会产生 <code>chunk_blocked</code>，并锁存到下一 episode 的显式 reset。
+该检查按实测路径长度判断，静止目标不累计受阻时间。此适配器不进行碰撞规划，
+也不把保护停止算作任务通过；运行验收仍要求正常 GT 执行和真实模型闭环推进任务。</p>
 <p>本机原生 OSC 的位置控制默认使用 <code>Kp * pose_error - Kd * measured_velocity</code>，
 即目标速度为零。高速 GT 轨迹由此会出现随速度增加的跟踪滞后。
 chunk 客户端可增加 <code>--chunk-velocity-feedforward</code>，通过 BridgeVLA 运行时适配器改为
@@ -6815,6 +7176,14 @@ chunk 客户端可增加 <code>--chunk-velocity-feedforward</code>，通过 Brid
 <code>run.json.chunk_velocity_feedforward</code> 保存开关和速度上限；每 tick 的 tracking_samples
 记录 <code>target_twist_world</code> 与 <code>feedforward_speed_clipped</code>。它修正控制器的移动目标速度误差，
 不能修正模型给错的位置/姿态、碰撞路径或场景观测不匹配。</p>
+<p>2026-11-26 的参考时序审计发现另一项待验证因素：当前在控制步开始时发送未来步末位姿，
+并由前向相邻姿态计算速度参考。V4 每个 60 Hz 控制步内有两次 120 Hz physics 更新，
+位姿目标保持不变。按实际增益的 CPU 双积分器对照，恒速 30 mm/s 时该方式存在约
+0.374 mm 的稳态超前；改用区间起点又有约 0.126 mm 滞后，不能简单称为整一控制 tick 偏移。
+这只验证了时序效应，尚未在 native 引擎中验证新参考轨迹，也不足以解释真实策略的早期法向错误。
+本次未改变前馈默认行为。若后续调整，必须分别记录控制器参考位姿与计划的步末目标，
+保持保护与误差统计仍按正确的未来时刻评估，不能通过更换统计参考让误差看起来变小。
+可复跑模型与推导见 <code>logs/oht-epoch30-closedloop-20261125/velocity_phase_audit.py/.json</code>。</p>
 <p>2026-11-20 本机真实 headless GT 对照：v423-seg 的 <code>disassemble_left</code> episode 0，
 相同录制初始机械臂状态、K=16/H=4、60 Hz、相同 OSC 增益和默认保护阈值。</p>
 <table class="wide-table">
@@ -7118,7 +7487,7 @@ H 从 checkpoint 读取；H=4 时重读原始视频的第 0、4、8……帧，�
 <a href="../finetune/OHT/isaaclab_client.py">isaaclab_client.py</a>、<a href="../finetune/OHT/runtime">runtime</a>。
 协议与执行回归集中在 test_oht_vla_server、test_oht_isaaclab_http、test_oht_chunk_pipeline、
 test_oht_waypoint_executor 和 test_oht_policy_initialization；本页不将历史测试数量当作当前验收成绩。</p>
-</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/oht/runtime.md · SHA-256：c8a9e8c8f396</p></details></article>
+</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/oht/runtime.md · SHA-256：8babb52e6885</p></details></article>
 </section>
 <section class="book-part" id="book-part-5"><h2>5 / 研究依据与边界</h2><a class="text-small" href="#handbook-home">↑ 全书目录</a>
 <article class="book-document" id="doc-docs-research-object-centric-policy-memory"><header><h3 id="doc-docs-research-object-centric-policy-memory--object-centric-policy--memory-调研">相关工作：可以借鉴什么，不能推导什么</h3><p class="doc-introduction">保留原调研版本、监督前提与局限，不将论文方法或历史代码状态视为当前实验结论。</p></header><nav class="doc-toc" aria-label="相关工作：可以借鉴什么，不能推导什么的章节"><ul><li><a href="#doc-docs-research-object-centric-policy-memory--1-先明确需要解决的问题">1. 先明确需要解决的问题</a></li><li><a href="#doc-docs-research-object-centric-policy-memory--2-相关工作与适用条件">2. 相关工作与适用条件</a></li><li><a href="#doc-docs-research-object-centric-policy-memory--3-深读后影响设计的结论">3. 深读后影响设计的结论</a></li><li><a href="#doc-docs-research-object-centric-policy-memory--4-与当前代码和数据的差距">4. 与当前代码和数据的差距</a></li><li><a href="#doc-docs-research-object-centric-policy-memory--5-推荐的最小方案与后续-memory">5. 推荐的最小方案与后续 memory</a></li><li><a href="#doc-docs-research-object-centric-policy-memory--6-实验应怎样证明有效">6. 实验应怎样证明有效</a></li><li><a href="#doc-docs-research-object-centric-policy-memory--7-motivation-与创新主张">7. Motivation 与创新主张</a></li><li><a href="#doc-docs-research-object-centric-policy-memory--8-阅读与复现实验优先级">8. 阅读与复现实验优先级</a></li><li><a href="#doc-docs-research-object-centric-policy-memory--9-oht-连续轨迹与执行的相关工作边界">9. OHT 连续轨迹与执行的相关工作边界</a></li></ul></nav><div class="doc-body">
@@ -8616,7 +8985,9 @@ prediction 和 internal slots 才是无 Oracle 的部署路线。研究设计文
 </code></pre>
 </div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">README.md · SHA-256：b5d722102fdb</p></details></article>
 <article class="book-document" id="doc-finetune-oht-readme"><header><h3 id="doc-finetune-oht-readme--oht">OHT 快速运行入口</h3><p class="doc-introduction">保留面向 OHT 子项目的最短入口，完整工作流已在正文按数据、训练和执行展开。</p></header><nav class="doc-toc" aria-label="OHT 快速运行入口的章节"><ul></ul></nav><div class="doc-body">
-<p>当前流程：<strong>V4 数据 → 关键目标 + 连续 EEF chunk → 离线评估 → IsaacLab</strong>。</p>
+<p>可选 <a href="#doc-docs-oht-training--smolvlm2-轻量-backbone实验">SmolVLM2-500M 轻量 backbone</a>：
+包含单关键点和 V4 TCP-guided chunk 配置、训练命令及 checkpoint 兼容边界。</p>
+<p>OHT 复用 V4 数据格式训练关键目标和连续 EEF chunk。仿真使用 IsaacLab 执行。真机装轮已有全量 V4 replay 和基于早期 pilot 的单卡离线短测，见<a href="#doc-docs-oht-data--真机装轮数据">真机装轮数据</a>和<a href="#doc-docs-oht-training--2026-11-27-单卡短测">训练结果</a>。</p>
 <p>OHT 说明统一维护在以下三份文档：</p>
 <table>
 <thead>
@@ -8643,7 +9014,7 @@ prediction 和 internal slots 才是无 Oracle 的部署路线。研究设计文
 <p>已确认有效的轨迹基线为 <a href="../finetune/OHT/configs/oht_chunk_v4_regression_state_8x40.yaml">oht_chunk_v4_regression_state_8x40.yaml</a>；运行确认、核心修改与排查经验并入<a href="#doc-docs-oht-training--已确认基线与交接">训练文档</a>。<code>delta_state</code> / <code>flow_state</code> 仍为对照实验。</p>
 <p>默认 K=16、执行前缀 H=4。当前 V4 chunk 使用 <code>mode: baseline</code> / <code>action_mode: eef</code>；导出 T/R 分割标注不会自动启用物体辅助。训练预算、冻结范围和数据复用条件均以对应文档与解析配置为准。</p>
 <p><a href="#doc-docs-readme">完整文档索引</a> · <a href="#doc-docs-guides-installation--oht-数据与模型环境">环境依赖</a></p>
-</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">finetune/OHT/README.md · SHA-256：a6472eadf305</p></details></article>
+</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">finetune/OHT/README.md · SHA-256：db83ac810cdc</p></details></article>
 <article class="book-document" id="doc-docs-readme"><header><h3 id="doc-docs-readme--文档索引">文档维护与导航约定</h3><p class="doc-introduction">说明源文档的组织、命令工作目录以及 HTML 的生成与维护方式。</p></header><nav class="doc-toc" aria-label="文档维护与导航约定的章节"><ul><li><a href="#doc-docs-readme--slot-guided-sam3-online-and-offline-experiments">Slot-guided SAM3 online and offline experiments</a></li><li><a href="#doc-docs-readme--oht">OHT</a></li><li><a href="#doc-docs-readme--通用环境与-rlbench--对象条件策略">通用环境与 RLBench / 对象条件策略</a></li><li><a href="#doc-docs-readme--设计与参考">设计与参考</a></li><li><a href="#doc-docs-readme--命令约定">命令约定</a></li></ul></nav><div class="doc-body">
 <p>命名约定：<strong>对象条件策略（Object-conditioned BridgeVLA）</strong> 替代历史代号 O2；现有 <code>rlbench_o2_*</code> 配置名、模式值和兼容链接不变。</p>
 <p>完整阅读入口：<a href="#handbook-home">图解完整手册（单页 HTML）</a>。汇总 docs、项目首页和 OHT README，含算法交互、命令、表格及论文链接；固定浅色，可离线阅读和打印。Markdown 为维护源。</p>
@@ -9429,7 +9800,7 @@ role accuracy, GT center/action errors, paired RLBench success, GPU memory and
 latency measurements remain unexecuted. Synthetic/Mock tests never set
 <code>real_offline_acceptance_passed=true</code> and no performance improvement is claimed.</p>
 </div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/slot_guided_sam3_offline_validation.md · SHA-256：79784d88f3e2</p></details></article>
-<article class="book-document" id="doc-docs-slot-guided-sam3-online"><header><h3 id="doc-docs-slot-guided-sam3-online--slot-guided-sam3-online-rlbench-inference">Slot-guided SAM3 online RLBench inference</h3><p class="doc-introduction"></p></header><nav class="doc-toc" aria-label="Slot-guided SAM3 online RLBench inference的章节"><ul><li><a href="#doc-docs-slot-guided-sam3-online--gt-提示引导已训练策略">GT 提示引导已训练策略</a></li><li><a href="#doc-docs-slot-guided-sam3-online--原版-slots--sam3--原版动作条件">原版 slots → SAM3 → 原版动作条件</a></li><li><a href="#doc-docs-slot-guided-sam3-online--offlineonline-与训练">Offline、Online 与训练</a></li><li><a href="#doc-docs-slot-guided-sam3-online--actual-online-path">Actual online path</a></li><li><a href="#doc-docs-slot-guided-sam3-online--current-camera-coordinates-and-source-indices">Current camera coordinates and source indices</a></li><li><a href="#doc-docs-slot-guided-sam3-online--commands-and-configuration">Commands and configuration</a></li><li><a href="#doc-docs-slot-guided-sam3-online--sam3-运行时兼容检查">SAM3 运行时兼容检查</a></li><li><a href="#doc-docs-slot-guided-sam3-online--运行时错误与-float--bfloat16-排查">运行时错误与 Float / BFloat16 排查</a></li><li><a href="#doc-docs-slot-guided-sam3-online--paligemma-checkpoint-命名兼容">PaliGemma checkpoint 命名兼容</a></li><li><a href="#doc-docs-slot-guided-sam3-online--fallback-and-practical-limits">Fallback and practical limits</a></li></ul></nav><div class="doc-body">
+<article class="book-document" id="doc-docs-slot-guided-sam3-online"><header><h3 id="doc-docs-slot-guided-sam3-online--slot-guided-sam3-online-rlbench-inference">Slot-guided SAM3 online RLBench inference</h3><p class="doc-introduction"></p></header><nav class="doc-toc" aria-label="Slot-guided SAM3 online RLBench inference的章节"><ul><li><a href="#doc-docs-slot-guided-sam3-online--gt-提示引导已训练策略">GT 提示引导已训练策略</a></li><li><a href="#doc-docs-slot-guided-sam3-online--原版-slots--sam3--原版动作条件">原版 slots → SAM3 → 原版动作条件</a></li><li><a href="#doc-docs-slot-guided-sam3-online--offlineonline-与训练">Offline、Online 与训练</a></li><li><a href="#doc-docs-slot-guided-sam3-online--同帧角色-heatmap-和-sam3-分割">同帧角色 heatmap 和 SAM3 分割</a></li><li><a href="#doc-docs-slot-guided-sam3-online--actual-online-path">Actual online path</a></li><li><a href="#doc-docs-slot-guided-sam3-online--current-camera-coordinates-and-source-indices">Current camera coordinates and source indices</a></li><li><a href="#doc-docs-slot-guided-sam3-online--commands-and-configuration">Commands and configuration</a></li><li><a href="#doc-docs-slot-guided-sam3-online--sam3-运行时兼容检查">SAM3 运行时兼容检查</a></li><li><a href="#doc-docs-slot-guided-sam3-online--运行时错误与-float--bfloat16-排查">运行时错误与 Float / BFloat16 排查</a></li><li><a href="#doc-docs-slot-guided-sam3-online--paligemma-checkpoint-命名兼容">PaliGemma checkpoint 命名兼容</a></li><li><a href="#doc-docs-slot-guided-sam3-online--fallback-and-practical-limits">Fallback and practical limits</a></li></ul></nav><div class="doc-body">
 <h4 id="doc-docs-slot-guided-sam3-online--gt-提示引导已训练策略">GT 提示引导已训练策略</h4>
 <p>已训练的 <code>rlbench_o2_semantic_gt.yaml</code> 模型可直接运行
 <a href="../finetune/RLBench/configs/README.md#gt-sam3">GT → SAM3 → 原 Relation adapter：完整命令、诊断与限制</a>。
@@ -9514,7 +9885,153 @@ TASK 中复用的 <code>configs/slot_guided_offline.json</code> 只是提示、�
 如需冻结 Slot/SAM3 后仅训练 Anchor / Action Head，仍需新增几何 replay、
 训练接口和梯度隔离，不能把 online/offline YAML 直接交给 <code>train.py</code> 实现。</li>
 </ol>
+<p><a id="doc-docs-slot-guided-sam3-online--same-frame-heatmaps"></a></p>
+<h4 id="doc-docs-slot-guided-sam3-online--同帧角色-heatmap-和-sam3-分割">同帧角色 heatmap 和 SAM3 分割</h4>
+<p>预测式在线推理在指定 <code>--slot-sam3-diagnostics-dir &quot;$RUN_DIR/sam3&quot;</code> 后，
+<code>action</code> / <code>segmentation</code> 阶段也导出首遍策略的 Coarse/Refine 角色热图。
+保留原来的 <code>--slot-sam3-stage action --slot-sam3-guidance-stage refine</code> 即可，
+无需切换为 prompts 模式。第一次排查可改为 <code>--eval-episodes 1 --episode-length 3</code>。</p>
+<p>每帧路径为 <code>$RUN_DIR/sam3/run_*/episode_*/frame_*</code>：</p>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>index.html</code></td>
+<td>同帧角色 heatmap、角色状态、提示选择和原相机 SAM3 结果</td>
+</tr>
+<tr>
+<td><code>heatmaps/coarse/view_*.png</code>、<code>heatmaps/refine/view_*.png</code></td>
+<td>RGB、Target、Reference 和 action 热图</td>
+</tr>
+<tr>
+<td><code>heatmaps/prompt_report.json</code></td>
+<td>各阶段置信度、有效性、NULL 概率、响应峰值及提示来源</td>
+</tr>
+<tr>
+<td><code>heatmaps/slot_arrays.npz</code></td>
+<td>未归一化增强的原始角色概率、动作 logits、支持点及坐标变换</td>
+</tr>
+<tr>
+<td><code>&lt;camera&gt;.diagnostic.png</code>、<code>inference.json</code></td>
+<td>实际 SAM3 的分割、提示和候选接受/拒绝原因</td>
+</tr>
+</tbody>
+</table>
+<p>导出复用当前首遍策略的 detached 数据，不增加策略/SAM3 推理。
+即使 Target 无可接受候选而回退 baseline，也保留这些热图；此时不生成虚构的融合几何。
+<code>heatmaps/</code> 内的 prompt report 是不运行 SAM3 的提示检查报告，实际 SAM3 结果在其上一级。
+可视化会增加数组导出和写盘开销；不设置 diagnostics_dir 时不启用此导出。</p>
+<p>Target/Reference 用固定的绝对概率着色，弱响应不会被放大成高亮图。
+action 用相对空间 softmax，不能拿亮度与角色概率比较。Coarse 和 Refine 使用各自
+虚拟视图及 crop 坐标，也不是原相机 mask。日志中的 <code>T/R_overlap</code> 是预测间的 soft overlap，
+不是 GT IoU，不能单独证明定位正确或错误。</p>
+<table>
+<thead>
+<tr>
+<th>观察</th>
+<th>下一步检查</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Coarse 响应弱、角色无效</td>
+<td>角色头输出的置信度、语义有效性及训练监督</td>
+</tr>
+<tr>
+<td>Refine 未被选中</td>
+<td><code>guidance_selection.roles.*.failure_reason</code>，尤其局部有效性和支持点数</td>
+</tr>
+<tr>
+<td>Refine 图看似正确，但原图提示偏移</td>
+<td>crop 逆变换、点云支持、相机标定及深度</td>
+</tr>
+<tr>
+<td>原图提示正确，但 SAM3 选错实例</td>
+<td><code>inference.json</code> 中候选分数、接受/拒绝原因及分割边界</td>
+</tr>
+<tr>
+<td>对错误对象有高置信响应</td>
+<td>对照当前指令和真实角色标注，检查语义监督、训练收敛及阶段定义</td>
+</tr>
+</tbody>
+</table>
+<p>Reference 被全局判断为 NULL 时，局部 relocalize 不会将其重新激活。确认角色语义是否
+真的不存在，再判断 NULL 是否预测错误。具体精度和根因需结合实际场景、标注与输出，
+目录名和架构配置匹配不能证明训练已收敛。</p>
 <h4 id="doc-docs-slot-guided-sam3-online--actual-online-path">Actual online path</h4>
+<h5 id="doc-docs-slot-guided-sam3-online--startup-progress--apparent-hangs">Startup progress / apparent hangs</h5>
+<p>Online evaluation prints <code>[Startup] START</code> / <code>DONE</code> with elapsed seconds for
+<code>agent.eval()</code>, observation-provider setup, environment construction, SAM3
+preload, and CoppeliaSim launch. During preload, <code>[SlotSAM3]</code> also identifies
+TASK API import and the backend checkpoint/device. Backend loading includes
+model construction, device transfer and checkpoint SHA256 computation.</p>
+<p>If one of these startup phases takes more than 60 seconds, Python prints all
+thread stacks to stderr every 60 seconds until the phase finishes. This is a
+diagnostic timer, not a failure or process termination; it is cancelled when
+the phase exits. The existing <code>2&gt;&amp;1 | tee &quot;$RUN_DIR/runtime.log&quot;</code> captures both
+progress and stacks. Inspect the last <code>START</code> without a matching <code>DONE</code> and
+the stack to distinguish imports/model loading/file I/O from simulator launch.
+The earlier <code>Evaluation branch: internal Target/Reference slots</code> line only
+identifies the policy branch; it does not mean SAM3 or the simulator is ready.</p>
+<p>After simulator startup, <code>[Rollout]</code> reports each advance of the episode
+generator with task, zero-based episode, attempt and step. The first advance
+includes demo loading, live scene reset, observation preparation, policy/SAM3
+inference and action execution. Later advances run the following step or finish
+the episode. Each advance has its own 60-second repeating stack diagnostic,
+cancelled before the transition is handed back to the evaluator. This also
+covers <code>--visualize</code>. A completed CoppeliaSim launch only confirms simulator
+startup.</p>
+<p>Progress is flushed immediately through the existing <code>tee</code> command. Each active
+phase prints <code>START</code> / <code>DONE</code> and elapsed seconds. While it is still running,
+<code>WAIT ... elapsed=...s</code> appears every 5 seconds, using the deepest active phase:
+demo loading, scene reset, initial observation capture, baseline policy, current
+frame validation, individual SAM3 camera segmentation, geometry fusion,
+conditioned policy, or action execution / observation capture. Nested phases
+share one logging thread; that thread does not call Torch or the simulator.
+The 60-second thread-stack diagnostic remains active during generator advances.
+Each policy result prints its status and fallback reason if present; each
+returned step prints reward, terminal and timeout without waiting for the end
+of the episode. Baseline evaluation without online Slot/SAM3 keeps its existing
+output behavior. No additional flags are required.</p>
+<p><code>Timeout (0:01:00)!</code> is the diagnostic stack timer for one generator advance,
+not an exception or forced termination. Its elapsed time covers the whole step;
+the current <code>WAIT</code> line reports only the active phase's elapsed time.</p>
+<p>Online model loading hashes the BridgeVLA checkpoint once and pins its resolved
+path, device/inode, size, nanosecond mtime and ctime. After weight loading and
+before each conditioned action, a file metadata guard checks that identity and
+reuses the pinned SHA256. It does not reread all checkpoint bytes in the
+conditioned policy. A changed, replaced, missing or mismatched file is rejected
+and requires a model reload, even if a replacement has identical bytes. Keep the
+checkpoint immutable throughout evaluation; this optimization relies on normal
+filesystem metadata reporting. Per-frame provenance/RGB-D/source checks remain
+active. Standalone authorization without a loader identity retains full hashing;
+reviewed/offline authorization does not use the online optimization. TASK fusion
+also receives the same loaded identity through an instance-local digest binding,
+so neither online fusion nor conditioned policy rereads the Bridge checkpoint.
+The installed TASK function/module globals and geometry validation remain intact;
+an unsupported digest dependency fails the startup compatibility check explicitly.</p>
+<p>On fallback, the runtime log also prints <code>TARGET</code> summaries: guidance status,
+confidence and supported point count, followed by each camera's prompt validity,
+candidate/accepted counts, and prompt/candidate rejection reasons. No diagnostic
+artifact directory is needed for these lines. In <code>action</code> mode, when no camera
+has an accepted Target candidate, the wrapper immediately returns its current
+baseline action (or raises with <code>--slot-sam3-fallback fail</code>). It skips fusion,
+because fusion cannot create a Target
+without an accepted candidate. Current-frame and candidate evidence remains in
+the step log; an explicitly requested diagnostic directory receives the inference
+artifact, with no fabricated geometry artifact. <code>segmentation</code> mode and standalone
+perception retain full fusion diagnostics. Accepted Target candidates still use
+the complete fusion, checkpoint provenance and action validation path.</p>
+<p>At startup, <code>Step diagnostics:</code> prints the absolute JSONL path. By default it is
+<code>&lt;model-folder&gt;/eval/slot_sam3_online/&lt;run-id&gt;/&lt;model-name-without-extension&gt;/slot_sam3_steps.jsonl</code>.
+<code>--visualize_root_dir</code> controls visualization output, and the shell's <code>tee</code>
+controls <code>runtime.log</code>; neither relocates the step JSONL. Optional per-frame
+mask/geometry files require <code>--slot-sam3-diagnostics-dir</code>.</p>
 <ol>
 <li>The existing evaluator strictly loads a matching slots/Anchor or role-query/Anchor checkpoint
 and freezes BridgeVLA. SAM3's runtime-checked TASK backend loads once, before the
@@ -9790,10 +10307,12 @@ The segmentation-phase median was 0.121 s across ten attempts, including prompt
 failures/skips; it is not a per-image SAM3 speed benchmark. The maximum logged
 allocator peak was 13.14 GiB during per-camera segmentation measurement,
 including resident models, not SAM3-exclusive memory or a full-frame peak.
-Fusion and action authorization both currently compute full-file Coarse
-checkpoint SHA256 digests. These repeated reads are a suspected major contributor
-to the two roughly 21 s phases; their isolated cost has not been profiled here.
-Full-file integrity checks remain in place, and no latency improvement is claimed.</p>
+At the time of that capture, fusion and action authorization both computed
+full-file Coarse checkpoint SHA256 digests. A later server stack during
+<code>conditioned policy</code> showed <code>authorize_online_geometry -&gt; _geometry_sources -&gt; sha256_file</code>; the phase completed in 32.6 s. Current online agents reuse a
+loader-pinned digest behind the file metadata guard described above, removing
+that repeated full read in both TASK fusion and action authorization. The updated
+end-to-end server latency has not yet been measured.</p>
 <p>Step diagnostics now include an episode-local <code>policy_call_index</code>,
 <code>camera_roles.&lt;camera&gt;.&lt;role&gt;</code> prompt failure/candidate counts/rejection reasons,
 and <code>roles.&lt;role&gt;</code> fusion failure reason, role confidence and supporting cameras.
@@ -10077,10 +10596,9 @@ for this initial online route; the original evaluator keeps those features when
 the new flag is off.</p>
 <p>Online means a current-observation closed loop; it does not assert a hard
 real-time frequency. The policy uses two neural passes, segmentation per camera
-and geometric fusion. The present TASK and Bridge provenance checks also each
-hash the Bridge checkpoint per step, so timing includes that I/O. SAM3's weight
-fingerprint is cached. Optimize this only with a validated loaded-checkpoint
-identity guard, not by silently discarding source checks.</p>
+and geometric fusion. Online TASK fusion and action authorization both use the
+loader-pinned checkpoint digest with per-step file metadata checks. SAM3's
+weight fingerprint is cached. No end-to-end frequency improvement is claimed.</p>
 <p>Per-frame wall time includes current inference and enabled diagnostic writes;
 model loading happens before simulator launch. Reported peak memory is explicitly
 scoped to the SAM camera allocator measurement; a full policy-device/frame peak
@@ -10088,7 +10606,7 @@ is not claimed by that field. No real frequency, mask/role accuracy, action
 error, VRAM result or task-success improvement has been measured on this
 workstation, which lacks an installed SAM3/CUDA model environment. See the
 <a href="#doc-docs-slot-guided-sam3-online-validation">validation record</a>.</p>
-</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/slot_guided_sam3_online.md · SHA-256：530a6a85f7f2</p></details></article>
+</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/slot_guided_sam3_online.md · SHA-256：0af0325546b0</p></details></article>
 <article class="book-document" id="doc-docs-slot-guided-sam3-online-validation"><header><h3 id="doc-docs-slot-guided-sam3-online-validation--online-slot-guided-sam3-implementation-review">Online Slot-guided SAM3 implementation review</h3><p class="doc-introduction"></p></header><nav class="doc-toc" aria-label="Online Slot-guided SAM3 implementation review的章节"><ul><li><a href="#doc-docs-slot-guided-sam3-online-validation--interfaces-and-changed-areas">Interfaces and changed areas</a></li><li><a href="#doc-docs-slot-guided-sam3-online-validation--validation">Validation</a></li><li><a href="#doc-docs-slot-guided-sam3-online-validation--limits-requiring-real-experiments">Limits requiring real experiments</a></li></ul></nav><div class="doc-body">
 <p>This change connects the existing TASK SAM3 perception implementation to actual
 current-observation RLBench policy calls. The offline path remains an experiment
@@ -10170,12 +10688,27 @@ real Bridge/SAM3 checkpoint inference, simulator closed-loop episode or physical
 robot action has been executed by this validation. The command and controller
 wiring are implemented; robot/perception metrics, paired task success, actual
 latency and full-frame GPU peak remain unmeasured.</p>
-<p>Checkpoint SHA256 is currently recomputed by TASK fusion and Bridge action
-authorization on each step. That cost is included in online timing. SAM3's
-fingerprint is already cached. A future optimization must retain loaded-weight
-identity checks. Online resume and generic copied/multiprocess YARR worker
+<p>Online TASK fusion and Bridge action authorization now share a loader-pinned
+digest with a per-step file
+metadata guard (resolved path, device/inode, size, mtime_ns and ctime_ns), avoiding
+the repeated full read observed in a server <code>conditioned policy</code> stack. A file
+change requires a model reload. The guard relies on normal filesystem metadata
+reporting and an immutable checkpoint during the run. Reviewed/offline and
+standalone authorization without a loader identity retain full hashing.
+The TASK adapter executes its installed fusion code with an instance-local digest
+dependency, preserving module globals and geometry/binding validators. A real
+TASK/Mock regression compares fused points and role diagnostics with the strict
+path, forbids checkpoint digest reads, then verifies fresh per-frame processing
+and rejection after checkpoint replacement. Unsupported dependency shapes fail
+the startup compatibility check explicitly.
+Action mode skips fusion entirely
+when no camera has an accepted Target candidate, preserving the existing
+current-baseline fallback and compact failure evidence. This avoids unnecessary
+geometry computation on such frames. Current-frame geometry and model-source matching checks remain
+active for conditioned actions. SAM3's fingerprint is already cached. Updated
+server timing has not yet been measured. Online resume and generic copied/multiprocess YARR worker
 integration are not enabled by this first direct-evaluator path.</p>
-</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/slot_guided_sam3_online_validation.md · SHA-256：dda9a64dd0b8</p></details></article>
+</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/slot_guided_sam3_online_validation.md · SHA-256：cbd93159b822</p></details></article>
 </section>
 
       <footer class="book-footer"><p>本手册由仓库源文档自动生成。更新 Markdown 或图解源后运行 <code>python tools/build_docs_handbook.py</code>，用 <code>--check</code> 检查同步。命令、外链论文和历史测试记录被保留，不表示构建本页时执行或重新验证了它们。</p><a href="#handbook-home">回到开头 ↑</a></footer>
@@ -10298,5 +10831,5 @@ integration are not enabled by this first direct-evaluator path.</p>
 })();
 </script>
 
-<script type="application/json" id="book-source-manifest">[{"source": "docs/design/role-relation-prior.md", "id": "doc-docs-design-role-relation-prior", "sha256": "39fe889916d8b44feb7c43a1283b6d8ea230262432e415795d5d3469f77e7a5a"}, {"source": "docs/guides/replay.md", "id": "doc-docs-guides-replay", "sha256": "d48a1fc97615472cd72bec9ab8d885ace93eed715da3ff3990a3a91fdfc60f47"}, {"source": "docs/guides/oracle-replay.md", "id": "doc-docs-guides-oracle-replay", "sha256": "842cafb030c3eb9a0ac8c206e6731935dea08c212d25392edb22215b9247731c"}, {"source": "docs/guides/semantic-gt.md", "id": "doc-docs-guides-semantic-gt", "sha256": "dd0d68b21a56fc7199cae4fd85fb83adc7142533e4a95900a254957871a0f5e7"}, {"source": "docs/oht/data.md", "id": "doc-docs-oht-data", "sha256": "598dc2a8f4fa62a3842ca9dee30a8a4de86e0d7ebb25fb9264497cb23b349f09"}, {"source": "docs/guides/installation.md", "id": "doc-docs-guides-installation", "sha256": "91e4fd6379ef583044625a567a1ee9d1ba2884aa4fb828293e0c231d1eef1233"}, {"source": "docs/guides/training.md", "id": "doc-docs-guides-training", "sha256": "ff7924c495de69335376572772afa3362fd0610168b3fbab1890495a47c324e0"}, {"source": "docs/guides/object-conditioning.md", "id": "doc-docs-guides-object-conditioning", "sha256": "b0662e2497d598f49447a6e1c6563d4ffa3617bbb1351ee53dfb7b97d6dfaf48"}, {"source": "docs/oht/training.md", "id": "doc-docs-oht-training", "sha256": "02d16609a7500f05a907d7b15448fda48b5b59abde51242f0e39b39348341fe0"}, {"source": "docs/guides/evaluation.md", "id": "doc-docs-guides-evaluation", "sha256": "b7157a88bfbd9d61bb53c71f99a27ec41ecf1b5f4589711ea51acbc03f3077d1"}, {"source": "docs/oht/runtime.md", "id": "doc-docs-oht-runtime", "sha256": "c8a9e8c8f396a5337ff1237f9c9cae894cda1fa0480d3deff9f8c0fc92caa25b"}, {"source": "docs/research/object-centric-policy-memory.md", "id": "doc-docs-research-object-centric-policy-memory", "sha256": "a9c2ebc5db0ddc90c05d9a81796573ac6e124bf50e957dc96232cc34f8197808"}, {"source": "docs/experiments/results.md", "id": "doc-docs-experiments-results", "sha256": "b8c24c690e67e406fed54fe51c2a217d23b32ca6cce3c357d92c68bf9a71ae3d"}, {"source": "docs/reference/code-map.md", "id": "doc-docs-reference-code-map", "sha256": "cb5a7846e6b73bbe0b6b27da44b3f9343c6d5ee22e62bd085c3375b2f5f6b417"}, {"source": "README.md", "id": "doc-readme", "sha256": "b5d722102fdbd9a917dbc7a920161a4f2b63a757427d55dd7b3e537a1bdc135b"}, {"source": "finetune/OHT/README.md", "id": "doc-finetune-oht-readme", "sha256": "a6472eadf30576a5f37797f94e69a016c35b45c0f317c63334c2eaf73321d5ad"}, {"source": "docs/README.md", "id": "doc-docs-readme", "sha256": "a67a4c83776aaee4efaa1bd5ddbbdaf28e0b26b82f5cdac2d9fec7a2c9e2a4a0"}, {"source": "docs/design/local-geometry-refinement.md", "id": "doc-docs-design-local-geometry-refinement", "sha256": "5e1e6c47d05213cd146a365e4f360e4b2a1ae509cee968608fcaef79a8e26c4f"}, {"source": "docs/slot_guided_sam3_action_draft.md", "id": "doc-docs-slot-guided-sam3-action-draft", "sha256": "1da9f59df27eefda5eb3a9389b29170039195c70ff8d08e457d701e468691647"}, {"source": "docs/slot_guided_sam3_offline.md", "id": "doc-docs-slot-guided-sam3-offline", "sha256": "ff3025f5b881b8c7e99ac33ad5d0f29f13e8e42fee15325aabf4e96f9c1cb9d3"}, {"source": "docs/slot_guided_sam3_offline_validation.md", "id": "doc-docs-slot-guided-sam3-offline-validation", "sha256": "79784d88f3e279261669e127a3573ddb325498ae953e5743f93ff1d18f97e102"}, {"source": "docs/slot_guided_sam3_online.md", "id": "doc-docs-slot-guided-sam3-online", "sha256": "530a6a85f7f2f34db3cc8454258cb1e173a7f5defee12f36dd29c5b947e1529f"}, {"source": "docs/slot_guided_sam3_online_validation.md", "id": "doc-docs-slot-guided-sam3-online-validation", "sha256": "dda9a64dd0b899b56378dbaa322b1d76d5f9cf754424f8a83788ff82446169d1"}, {"source": "docs/assets/algorithm-overview.fragment.html", "sha256": "d229a285623a00a9701b1a125127772cef70658c6827b49b4224fd86ae48ecb4"}]</script><noscript>所有 Markdown 正文均可直接阅读；节点交互和动态生成的算法逐步说明需要启用 JavaScript。</noscript>
+<script type="application/json" id="book-source-manifest">[{"source": "docs/design/role-relation-prior.md", "id": "doc-docs-design-role-relation-prior", "sha256": "39fe889916d8b44feb7c43a1283b6d8ea230262432e415795d5d3469f77e7a5a"}, {"source": "docs/guides/replay.md", "id": "doc-docs-guides-replay", "sha256": "d48a1fc97615472cd72bec9ab8d885ace93eed715da3ff3990a3a91fdfc60f47"}, {"source": "docs/guides/oracle-replay.md", "id": "doc-docs-guides-oracle-replay", "sha256": "842cafb030c3eb9a0ac8c206e6731935dea08c212d25392edb22215b9247731c"}, {"source": "docs/guides/semantic-gt.md", "id": "doc-docs-guides-semantic-gt", "sha256": "dd0d68b21a56fc7199cae4fd85fb83adc7142533e4a95900a254957871a0f5e7"}, {"source": "docs/oht/data.md", "id": "doc-docs-oht-data", "sha256": "84fb054b8290584cebdb278fd7cfb66fddc235ca3a7bfb1bf00084ab4b16ebda"}, {"source": "docs/guides/installation.md", "id": "doc-docs-guides-installation", "sha256": "91e4fd6379ef583044625a567a1ee9d1ba2884aa4fb828293e0c231d1eef1233"}, {"source": "docs/guides/training.md", "id": "doc-docs-guides-training", "sha256": "ff7924c495de69335376572772afa3362fd0610168b3fbab1890495a47c324e0"}, {"source": "docs/guides/object-conditioning.md", "id": "doc-docs-guides-object-conditioning", "sha256": "b0662e2497d598f49447a6e1c6563d4ffa3617bbb1351ee53dfb7b97d6dfaf48"}, {"source": "docs/oht/training.md", "id": "doc-docs-oht-training", "sha256": "b264ea5bb054d2b521f3d1f20e4ae0d570163d53c488d2308f5f657a8ae5b9ad"}, {"source": "docs/guides/evaluation.md", "id": "doc-docs-guides-evaluation", "sha256": "b7157a88bfbd9d61bb53c71f99a27ec41ecf1b5f4589711ea51acbc03f3077d1"}, {"source": "docs/oht/runtime.md", "id": "doc-docs-oht-runtime", "sha256": "8babb52e688555a7b562d9e26a83b15b3ba276bd65520cf1a1ed2501cafb6937"}, {"source": "docs/research/object-centric-policy-memory.md", "id": "doc-docs-research-object-centric-policy-memory", "sha256": "a9c2ebc5db0ddc90c05d9a81796573ac6e124bf50e957dc96232cc34f8197808"}, {"source": "docs/experiments/results.md", "id": "doc-docs-experiments-results", "sha256": "b8c24c690e67e406fed54fe51c2a217d23b32ca6cce3c357d92c68bf9a71ae3d"}, {"source": "docs/reference/code-map.md", "id": "doc-docs-reference-code-map", "sha256": "cb5a7846e6b73bbe0b6b27da44b3f9343c6d5ee22e62bd085c3375b2f5f6b417"}, {"source": "README.md", "id": "doc-readme", "sha256": "b5d722102fdbd9a917dbc7a920161a4f2b63a757427d55dd7b3e537a1bdc135b"}, {"source": "finetune/OHT/README.md", "id": "doc-finetune-oht-readme", "sha256": "db83ac810cdcaefdb49054563a49af84e010150ba79fe6e1c9e245eb1c697755"}, {"source": "docs/README.md", "id": "doc-docs-readme", "sha256": "a67a4c83776aaee4efaa1bd5ddbbdaf28e0b26b82f5cdac2d9fec7a2c9e2a4a0"}, {"source": "docs/design/local-geometry-refinement.md", "id": "doc-docs-design-local-geometry-refinement", "sha256": "5e1e6c47d05213cd146a365e4f360e4b2a1ae509cee968608fcaef79a8e26c4f"}, {"source": "docs/slot_guided_sam3_action_draft.md", "id": "doc-docs-slot-guided-sam3-action-draft", "sha256": "1da9f59df27eefda5eb3a9389b29170039195c70ff8d08e457d701e468691647"}, {"source": "docs/slot_guided_sam3_offline.md", "id": "doc-docs-slot-guided-sam3-offline", "sha256": "ff3025f5b881b8c7e99ac33ad5d0f29f13e8e42fee15325aabf4e96f9c1cb9d3"}, {"source": "docs/slot_guided_sam3_offline_validation.md", "id": "doc-docs-slot-guided-sam3-offline-validation", "sha256": "79784d88f3e279261669e127a3573ddb325498ae953e5743f93ff1d18f97e102"}, {"source": "docs/slot_guided_sam3_online.md", "id": "doc-docs-slot-guided-sam3-online", "sha256": "0af0325546b05e77fc3c9d8c052598809191a18fa45c733f6380f99bab777947"}, {"source": "docs/slot_guided_sam3_online_validation.md", "id": "doc-docs-slot-guided-sam3-online-validation", "sha256": "cbd93159b82222d1c98641084c9d01d8419cd8ceffafce7d6aa9ba19e3385203"}, {"source": "docs/assets/algorithm-overview.fragment.html", "sha256": "d229a285623a00a9701b1a125127772cef70658c6827b49b4224fd86ae48ecb4"}]</script><noscript>所有 Markdown 正文均可直接阅读；节点交互和动态生成的算法逐步说明需要启用 JavaScript。</noscript>
 </body></html>

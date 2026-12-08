@@ -518,6 +518,67 @@ flow_state 再加本体归一化、逐层状态与 key gate，regression_state/d
 
 时间采样参考 [pi0](https://arxiv.org/abs/2410.24164)，相关方法另见 [ChainedDiffuser](https://proceedings.mlr.press/v229/xian23a.html)、[3D Diffuser Actor](https://3d-diffuser-actor.github.io/)。时序卷积、物理差分与尺度分离为本仓库设计，不是原样复现。
 
+## SmolVLM2 轻量 backbone（实验）
+
+两份轻量配置从 `lerobot/smolvla_base` 读取 SmolVLM2 backbone。它们只取视觉编码器、connector 和语言模型权重，
+继续使用 BridgeVLA 的多视角热图、两级定位和 chunk decoder。配置和 processor 来自 SmolVLA 的
+`vlm_model_name`，即 `HuggingFaceTB/SmolVLM2-500M-Video-Instruct`。这一步只读取配置和 processor 文件，
+完整的 SmolVLM2 权重无需另行下载。[SmolVLA 配置](https://huggingface.co/lerobot/smolvla_base/blob/main/config.json)
+
+| 配置 | 用途 |
+| --- | --- |
+| [oht_smolvlm2_500m.yaml](../../finetune/OHT/configs/oht_smolvlm2_500m.yaml) | 单关键点 EEF |
+| [oht_chunk_v4_smolvlm2_500m.yaml](../../finetune/OHT/configs/oht_chunk_v4_smolvlm2_500m.yaml) | V4 delta-state TCP-guided joint key/chunk |
+
+两份配置均保留前 16 个语言层、冻结其中前 8 层和视觉编码器，训练 connector、后 8 层及策略头，
+开启 gradient checkpointing。截断后 backbone 参数量少于完整 500M 模型；总策略还包含热图和动作头。
+`freeze_backbone_prefix_layers` 是 OHT 的通用冻结设置；Smol 配置将旧的
+`freeze_gemma_prefix_layers` 设为 0。`efficient_paligemma_forward` 和
+`gpu_paligemma_preprocessing` 均须关闭，Smol 路径直接调用多模态 core，不计算词表 logits。
+
+渲染图仍为 224×224；processor 将每个视角单独缩放到 512×512，关闭 tiling，保持视角顺序。
+RGB 扰动在转为 8 位图像前裁剪到 `[0, 1]`，以避免越界值回绕。
+使用原生 8×8、960 维 tokens，热图头以 `img_patch_size: 28` 学习上采样到 224×224，
+不对 tokens 做网格插值。chunk 的 XYZ/validity 按同一原生网格池化。
+动作头按网格单元的中心采样 waypoint 特征。图像边缘取最近的 token，图外投影的视角不提供局部特征。
+指令放在图片之前，使 causal decoder 的图像特征可以读取指令；不同视角之间仍遵循 causal attention，
+与 PaliGemma 的注意力方式不同。
+启用 gradient checkpointing 时，V4 joint 的预测分支保持评估模式，并在反向传播时重算编码。
+
+安装 [OHT 模型环境依赖](../../finetune/OHT/requirements-model.txt)，包括新增的 `num2words`。
+运行以下 Linux/Bash 示例前，设置已有 V4 replay 路径：
+
+```bash
+REPLAY=/path/to/replay-source-v4
+GPUS_PER_NODE=1 bash finetune/OHT/train_8x40.sh \
+  --config finetune/OHT/configs/oht_chunk_v4_smolvlm2_500m.yaml \
+  --replay "$REPLAY" \
+  --log-dir exp/OHT --exp-id oht-smolvlm2-500m-s0
+```
+
+**首次训练不传 `--pretrain-path`、PaliGemma 的 `--init-checkpoint` 或 `--resume`。**
+热图头、动作头和 chunk decoder 从新训练。训练机上已有 `smolvla_base_org` 时，将以下字段合并到现有 `mvt`。
+
+```yaml
+mvt:
+  backbone_model_id: "/path/to/lerobot/smolvla_base_org"
+  backbone_assets_id: "/path/to/HuggingFaceTB/SmolVLM2-500M-Video-Instruct"
+```
+
+`backbone_model_id` 指向含 `config.json` 和 `model.safetensors` 的 SmolVLA 目录。
+`backbone_assets_id` 是可选的 SmolVLM2 配置、图像 processor 和 tokenizer 目录。若这些文件已在 Hugging Face 缓存，
+可省略该字段。也可以直接使用原始 SmolVLM2，把它的目录或 ID 填入 `backbone_model_id`，省略 `backbone_assets_id`。
+
+模型类型、模型来源、可选的配置来源和层数写入 checkpoint。恢复旧实验时沿用该实验的 `mvt` 设置，
+例如原来使用 `HuggingFaceTB/SmolVLM2-500M-Video-Instruct`，就继续使用原 ID 或保存时的原路径。部署入口按保存的配置重建主干。
+
+已用官方 processor 验证三视角输入，并核对官方 checkpoint 的全部张量名称和形状。
+CPU 验证使用真实小型 Transformers SmolVLM，覆盖 BF16 前向、空间对齐、边缘采样、
+梯度检查点及 V4 联合训练的一次更新与权重重载。渲染测试使用 CPU 替代实现。
+未运行完整 500M 权重的 CUDA 训练、吞吐测试或机器人闭环；不能据参数量保证更快或保持成功率。
+512px 视觉编码和 coarse/refine/TCP 的多次前向仍有开销。
+在同一数据划分上比较定位误差、闭环成功率、单步延迟与峰值显存，GPU batch 以实测为准。
+
 ## 训练与评估
 
 ### 环境与路径

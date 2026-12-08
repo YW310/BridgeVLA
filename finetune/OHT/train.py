@@ -103,7 +103,8 @@ def main(argv=None):
         print(f"Run directory: {output}", flush=True)
         if chunk_enabled:
             source = ('resume' if args.resume else 'checkpoint' if args.init_checkpoint
-                      else 'bridgevla_pretrain' if args.pretrain_path else 'paligemma_base')
+                      else 'bridgevla_pretrain' if args.pretrain_path
+                      else config.get('mvt', {}).get('backbone_type', 'paligemma') + '_base')
             print(f"Chunk initialization: stage={settings['stage']} source={source}", flush=True)
             print(json.dumps(dict(chunk_decoder=settings['decoder_type'],
                                   spatial_conditioning=settings['spatial_conditioning'],
@@ -170,6 +171,8 @@ def main(argv=None):
         print(json.dumps(dict(freeze_vision_tower=config.get("freeze_vision_tower", False),
                               freeze_language_model=config.get("freeze_language_model", False),
                               freeze_gemma_prefix_layers=config.get("freeze_gemma_prefix_layers", 0),
+                              freeze_backbone_prefix_layers=config.get('freeze_backbone_prefix_layers'),
+                              backbone=config.get('mvt', {}).get('backbone_type', 'paligemma'),
                               freeze_multimodal_projector=config.get("freeze_multimodal_projector", False),
                               trainable_parameters=sum(p.numel() for p in agent._net_mod.parameters() if p.requires_grad),
                               frozen_parameters=sum(p.numel() for p in agent._net_mod.parameters() if not p.requires_grad))), flush=True)

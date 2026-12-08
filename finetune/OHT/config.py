@@ -39,6 +39,19 @@ def load(path, visited=None):
     prefix = config.get('freeze_gemma_prefix_layers', 0)
     if type(prefix) is not int or prefix < 0:
         raise ValueError('freeze_gemma_prefix_layers must be a nonnegative integer')
+    from ..bridgevla.mvt.backbone_config import backbone_settings
+    backbone = backbone_settings(config.get('mvt', {}))
+    prefix = config.get('freeze_backbone_prefix_layers', prefix)
+    if type(prefix) is not int or prefix < 0:
+        raise ValueError('freeze_backbone_prefix_layers must be a nonnegative integer')
+    if backbone['type'] == 'smolvlm2':
+        for name in ('efficient_paligemma_forward', 'gpu_paligemma_preprocessing'):
+            if config.get(name):
+                raise ValueError(f'{name} must be false for SmolVLM2')
+        if config.get('freeze_gemma_prefix_layers', 0):
+            raise ValueError('SmolVLM2 uses freeze_backbone_prefix_layers; set freeze_gemma_prefix_layers=0')
+        if backbone['num_layers'] and prefix > backbone['num_layers']:
+            raise ValueError('freeze_backbone_prefix_layers exceeds backbone_num_layers')
     from .chunk_config import chunk_settings
     chunk_settings(config)
     for key in ("point_count",):

@@ -2,6 +2,7 @@
 from . import bootstrap  # noqa: F401
 from .data.common import digest
 from .action_modes import resolve_action, action_options
+from ..bridgevla.mvt.backbone_config import backbone_settings
 
 
 def build_agent(config, contract, device, pretrain_path=None, training=True, distributed=False):
@@ -60,7 +61,13 @@ def build_agent(config, contract, device, pretrain_path=None, training=True, dis
         backbone.mvt1.enable_gpu_paligemma_preprocessing()
     if training and config.get("gradient_checkpointing"):
         backbone.mvt1.enable_gradient_checkpointing()
-    prefix_layers = config.get("freeze_gemma_prefix_layers", 0)
+    prefix_layers = config.get('freeze_backbone_prefix_layers', config.get("freeze_gemma_prefix_layers", 0))
+    identity = backbone_settings(config.get('mvt', {}))
+    if identity['type'] == 'smolvlm2':
+        from bridgevla.mvt.smolvlm import freeze_modules
+        freeze_modules(backbone.mvt1.model, vision=config.get('freeze_vision_tower', False),
+                       projector=config.get('freeze_multimodal_projector', False),
+                       language=config.get('freeze_language_model', False), prefix_layers=prefix_layers)
     for name, parameter in backbone.named_parameters():
         if config.get("freeze_vision_tower") and "vision_tower" in name:
             parameter.requires_grad = False
@@ -120,6 +127,7 @@ def build_agent(config, contract, device, pretrain_path=None, training=True, dis
         agent_class, extra = VectorActionAgent, dict(oht_action_config=action)
     agent = agent_class(network=backbone, **options, **extra)
     agent.oht_action_config = action
+    agent.oht_backbone_config = identity
     agent.build(training=training, device=device)
     backbone.train(training)
     return agent
@@ -147,6 +155,7 @@ def load_weights(agent, checkpoint, initialize=False):
     if getattr(agent, 'is_chunk_agent', False):
         from .chunk_model import load_chunk_weights
         return load_chunk_weights(agent, checkpoint, initialize)
+    validate_checkpoint_backbone(agent, checkpoint)
     state = checkpoint["model_state"]
     state = {key.removeprefix("module."): value for key, value in state.items()}
     current_action = action_options(getattr(agent, "oht_action_config", None))
@@ -174,6 +183,14 @@ def load_weights(agent, checkpoint, initialize=False):
                   if key in current and current[key].shape == value.shape}
     agent._net_mod.load_state_dict(compatible, strict=False)
     return checkpoint
+
+
+def validate_checkpoint_backbone(agent, checkpoint):
+    current = getattr(agent, 'oht_backbone_config', backbone_settings({}))
+    saved = backbone_settings(checkpoint.get('config', {}).get('mvt', {}))
+    if current != saved:
+        raise ValueError('Checkpoint backbone mismatch; start a new run from the selected HF backbone. '
+                         'Cross-backbone initialization/resume is not supported')
 
 
 def resume_fingerprint(config, contract, cache_hash, world_size):

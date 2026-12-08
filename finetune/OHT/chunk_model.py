@@ -473,7 +473,8 @@ def build_chunk_agent(config, contract, device, pretrain_path=None, training=Tru
 
 
 def load_chunk_weights(agent, checkpoint, initialize=False):
-    from .model import load_weights
+    from .model import load_weights, validate_checkpoint_backbone
+    validate_checkpoint_backbone(agent.base, checkpoint)
     saved = chunk_settings(checkpoint.get('config', {}))
     if not saved['enabled']:
         if not initialize:

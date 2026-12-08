@@ -75,6 +75,9 @@ class MVT(nn.Module):
         load_pretrain=False,
         pretrain_path=None,
         flash_attention_2=False,
+        backbone_type='paligemma',
+        backbone_model_id='',
+        backbone_num_layers=0,
         oracle_prior_adapter_rank=0,
         oracle_prior_relation=False,
         oracle_relation_gated_adapter=False,
@@ -101,6 +104,7 @@ class MVT(nn.Module):
         object_conditioning_soft_coarse_queries=False,
         object_conditioning_soft_coarse_null_renorm=False,
         object_conditioning_refine_mask_detach=False,
+        backbone_assets_id='',
     ):
         super().__init__()
         if not 0 <= object_conditioning_refine_hint_dropout <= 1 or (

@@ -1,0 +1,15 @@
+# Same V4 TCP-guided chunk formulation, with a smaller shared VLM.
+extends: oht_chunk_v4_delta_state_tcp_guided_8x40.yaml
+exp_id: oht-key-chunk-v4-smolvlm2-500m
+freeze_gemma_prefix_layers: 0
+freeze_backbone_prefix_layers: 8
+freeze_multimodal_projector: false
+efficient_paligemma_forward: false
+gpu_paligemma_preprocessing: false
+gradient_checkpointing: true
+mvt:
+  backbone_type: smolvlm2
+  backbone_model_id: lerobot/smolvla_base  # Also accepts a local SmolVLA policy directory.
+  backbone_num_layers: 16
+  img_patch_size: 28
+  final_dim: 960

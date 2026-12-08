@@ -31,6 +31,10 @@ _C.st_sca = 4
 _C.st_wpt_loc_aug = 0.05
 _C.st_wpt_loc_inp_no_noise = False
 _C.img_aug_2 = 0.0
+_C.backbone_type = 'paligemma'
+_C.backbone_model_id = ''
+_C.backbone_num_layers = 0  # 0 keeps all layers; SmolVLM2 light presets use 16.
+_C.backbone_assets_id = ''  # Optional SmolVLM2 config/processor source for LeRobot weights.
 
 
 def get_cfg_defaults():

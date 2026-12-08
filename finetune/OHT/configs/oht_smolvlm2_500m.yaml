@@ -1,0 +1,16 @@
+# Experimental lightweight single-key policy. Render/calibration stay unchanged.
+extends: baseline.yaml
+exp_id: oht-smolvlm2-500m
+freeze_gemma_prefix_layers: 0
+freeze_backbone_prefix_layers: 8
+freeze_multimodal_projector: false
+efficient_paligemma_forward: false
+gpu_paligemma_preprocessing: false
+gradient_checkpointing: true
+mvt:
+  backbone_type: smolvlm2
+  backbone_model_id: lerobot/smolvla_base
+  backbone_num_layers: 16
+  # 512px encoder -> native 8x8 tokens -> learned 224px heatmap, no token interpolation.
+  img_patch_size: 28
+  final_dim: 960
