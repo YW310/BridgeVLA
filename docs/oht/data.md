@@ -22,11 +22,11 @@
 
 当前 `lineage_version: 2` 按 `replay.source.episode` 和 `dagger.source.episode` 的传递来源分组，并合并 `raw_index_sha256` 相同的记录。源包中 83 条显式父子关系均位于同一集合。默认种子 0 的全量规划为 train/val/test 各 198/25/25 段。读取器会拒绝早期使用旧划分的真机 replay。
 
-按原始 Parquet 控制来源和采集元数据核对，在 T58 选段内实际用于 `trajectory_assist` 或 `trajectory_align` 的 7 个辅助参考 SHA 都能追溯到包内录像。其中 4 个 SHA 出现在多个集合，156 条助控录像到参考源录像的关系有 89 条跨集合。当前 pilot 的 6 段测试录像中，有 5 段用过训练集中也出现的参考。
+按原始 Parquet 控制来源和采集元数据核对，在 T58 选段内实际用于 `trajectory_assist` 或 `trajectory_align` 的 7 个辅助参考 SHA 都能追溯到包内录像。原三集合规划中有 4 个 SHA 出现在多个集合，156 条助控录像到参考源录像的关系有 89 条跨集合。早期 pilot 的 6 段测试录像中，有 5 段用过训练集中也出现的参考。
 
-现有划分下的报告适用于不同录像的离线比较。要验证未见辅助参考上的泛化，需将实际使用同一参考的录像及其参考源录像纳入同一组。这个规则会将 248 段归并为 9 组，最大的三组有 108、78 和 38 段。应显式分配这些组，并审查留出集的助控覆盖。
+本机全量数据位于 `logs/oht-real-v4-20261127/full-train-test-replay`，包含全部 248 段和 66,147 个样本。按来源链、重复轨迹及实际使用的助控参考和参考源录像归并为 9 组。训练集有 199 段和 48,934 个样本，单一留出测试集有 49 段和 17,213 个样本，其中 11 段实测使用了助控参考。具体成员和参考关系记录在 replay 的 `split_plan.json`，复现脚本位于同级的 `full-build-tools/`。
 
-本机已完整校验 `logs/oht-real-v4-20261127/pilot-lineage-replay` 的 20 段、5,676 个样本，train/val/test 样本分别为 2,897/1,358/1,421。对全量 672,764 行实测 TCP 的旋转向量和四元数逐行核对，并从 pilot 回查了 2,343 个未来动作。全量 RGB-D replay 构建尚未完成。审计明细保存在本机 `logs/oht-real-v4-20261127/lineage-check/`，其中 `raw-comparison.json` 和 `t58-gripper-comparison.json` 记录标签核对，`full-lineage-audit.json`、`assist-reference-audit.json` 和 `assist-grouping-study.json` 记录划分与辅助来源。
+此前单卡短测使用 `logs/oht-real-v4-20261127/pilot-lineage-replay` 的 20 段、5,676 个样本。对全量 672,764 行实测 TCP 的旋转向量和四元数逐行核对，并从 pilot 回查了 2,343 个未来动作。审计明细保存在本机 `logs/oht-real-v4-20261127/lineage-check/`，其中 `raw-comparison.json` 和 `t58-gripper-comparison.json` 记录标签核对，`full-lineage-audit.json`、`assist-reference-audit.json` 和 `assist-grouping-study.json` 记录划分与辅助来源。
 
 两台固定相机在全部录像中的设备序列号一致，采集内参和深度单位随各集读取。固定外参采用源包的统一标定批次。该批次两台固定相机各有 2 次同会话留出采集，位置残差中位数分别为 4.07 mm 和 1.55 mm。14 段录像早于该批次创建，档案也缺少逐集安装位置的验收记录。跨日期的 UR Base 绝对定位精度仍待独立确认。原始证据位于数据包的 `README_zh-CN.txt` 第 5 节及 `assemble_wheel/lerobot_dataset/calibration/oht_profile/output/cam{1,2}_report.json`。
 
@@ -36,11 +36,11 @@
 conda activate bridgevla
 RAW=/common-data-4t/dataset/robot_data/oht_raw248_rgbd_compact_20261113
 REPLAY=logs/oht-real-v4/replay-source-v4
-python -m finetune.OHT.cli build-real --root "$RAW" --output "$REPLAY" --workers 8
+python -m finetune.OHT.cli build-real --root "$RAW" --output "$REPLAY" --workers 8 --single-holdout
 python -m finetune.OHT.cli validate --replay "$REPLAY" --workers 4
 ```
 
-小规模检查可给 `build-real` 添加 `--episodes-per-split 1`，并使用新的输出目录。使用已有 replay 时，确认 `complete.json` 存在且三集合校验通过。本机 `logs/oht-real-v4-20261127/replay-source-v4` 是中止后留下的目录。训练配置、短测和 open-loop 入口见[真机装轮训练与评估](training.md#真机装轮训练与评估)。
+`--single-holdout` 按 80/20 目标比例生成基于来源链和重复轨迹的 train/test 划分。小规模检查可添加 `--episodes-per-split 1`，并使用新的输出目录。使用已有 replay 时，确认 `complete.json` 存在且所有集合校验通过。训练配置、短测和 open-loop 入口见[真机装轮训练与评估](training.md#真机装轮训练与评估)。
 
 ## 数据准备
 

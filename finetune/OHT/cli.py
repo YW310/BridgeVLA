@@ -72,8 +72,9 @@ def main(argv=None):
     p.add_argument("--root", required=True, help="Export root containing conversion_report.json")
     p.add_argument("--output", required=True, help="New replay directory")
     p.add_argument("--sample-stride", type=int, default=10, help="Robot rows between observation anchors")
-    p.add_argument("--seed", type=int, default=0, help="Seed for group-preserving train/val/test splits")
+    p.add_argument("--seed", type=int, default=0, help="Seed for group-preserving splits")
     p.add_argument("--workers", type=int, default=1, help="Parallel episode builders")
+    p.add_argument("--single-holdout", action="store_true", help="Use an 80/20 train/test split")
     p.add_argument("--episodes-per-split", type=int, help="Use only this many episodes from each split for smoke tests")
     p = sub.add_parser("validate")
     p.add_argument("--replay", required=True)
@@ -161,7 +162,8 @@ def main(argv=None):
     elif args.command == "build-real":
         from .data.real_replay import build as build_real
         result = build_real(args.root, args.output, sample_stride=args.sample_stride, seed=args.seed,
-                            workers=args.workers, episodes_per_split=args.episodes_per_split)
+                            workers=args.workers, episodes_per_split=args.episodes_per_split,
+                            single_holdout=args.single_holdout)
         print(json.dumps(result))
     elif args.command == "validate":
         if args.workers < 1:

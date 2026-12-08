@@ -102,9 +102,10 @@ def _source_manifest(root, records, seed, episodes_per_split):
 
 
 def _complete_replay(output, source, profiles, options, sample_stride, split_counts,
-                     episode_counts, skipped_counts, skipped_episodes):
-    if set(split_counts) != {'train', 'val', 'test'}:
-        raise ValueError(f'A training replay needs samples in all three splits, got {dict(split_counts)}')
+                     episode_counts, skipped_counts, skipped_episodes, *,
+                     expected_splits=('train', 'val', 'test')):
+    if set(split_counts) != set(expected_splits):
+        raise ValueError(f'A training replay needs samples in {sorted(expected_splits)}, got {dict(split_counts)}')
     index_hash = file_digest(output / 'samples.jsonl')
     contract = dict(schema=SCHEMA, replay_version=4, action_targets_version=2,
                     data_config=next(iter(profiles.values()))['data_config'], source_data_configs=profiles,
@@ -126,7 +127,8 @@ def _complete_replay(output, source, profiles, options, sample_stride, split_cou
     return complete
 
 
-def build(root, output, *, sample_stride=10, seed=0, workers=1, episodes_per_split=None):
+def build(root, output, *, sample_stride=10, seed=0, workers=1, episodes_per_split=None,
+          single_holdout=False):
     if sample_stride < 1 or workers < 1 or (episodes_per_split is not None and episodes_per_split < 1):
         raise ValueError('Sample stride, worker count and episodes per split must be positive')
     root = Path(root).resolve()
@@ -134,9 +136,10 @@ def build(root, output, *, sample_stride=10, seed=0, workers=1, episodes_per_spl
     output = Path(output).resolve()
     if output.is_relative_to(root):
         raise ValueError('Use a replay directory outside the source export')
-    records = episode_records(root, seed)
+    records = episode_records(root, seed, single_holdout=single_holdout)
+    expected_splits = ('train', 'test') if single_holdout else ('train', 'val', 'test')
     if episodes_per_split is not None:
-        records = [record for split in ('train', 'val', 'test')
+        records = [record for split in expected_splits
                    for record in [entry for entry in records if entry['split'] == split][:episodes_per_split]]
     options = chunk_options(dict(action_dt=.02, timestamp_atol=.01, timestamp_rtol=0.))
     output.mkdir(parents=True)
@@ -166,4 +169,5 @@ def build(root, output, *, sample_stride=10, seed=0, workers=1, episodes_per_spl
                 print(f'[OHT real] episodes={finished}/{len(records)} samples={sum(split_counts.values())} '
                       f'elapsed_s={perf_counter()-started:.1f}', file=sys.stderr, flush=True)
     return _complete_replay(output, source, profiles, options, sample_stride, split_counts,
-                            episode_counts, skipped_counts, skipped_episodes)
+                            episode_counts, skipped_counts, skipped_episodes,
+                            expected_splits=expected_splits)

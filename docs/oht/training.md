@@ -21,7 +21,7 @@
 
 ```bash
 # REPLAY 指向已完成并校验通过的真机 V4 replay
-REPLAY=logs/oht-real-v4-20261127/pilot-lineage-replay
+REPLAY=logs/oht-real-v4-20261127/full-train-test-replay
 INIT=finetune/OHT/runs/oht_chunk_v4_delta_state_tcp_guided_8x40/model_epoch_30.pth
 RUN=finetune/OHT/runs/oht-real-wheel-v4-periodic-1x16
 CONFIG=finetune/OHT/configs/oht_real_chunk_v4_periodic_1x16.yaml
@@ -32,8 +32,8 @@ python -m finetune.OHT.train --config "$CONFIG" --replay "$REPLAY" \
   --init-checkpoint "$INIT" --data-checksum once --output "$RUN"
 
 python -m finetune.OHT.eval open-loop --checkpoint "$RUN/model_last.pth" \
-  --replay "$REPLAY" --split val --samples-per-episode 24 --visualize-every 0 \
-  --output "$RUN/val-open-loop.json"
+  --replay "$REPLAY" --split test --samples-per-episode 24 --visualize-every 0 \
+  --output "$RUN/test-open-loop.json"
 ```
 
 只跑短测时，可在同一配置目录中新建 YAML，继承 `oht_real_chunk_v4_periodic_1x16.yaml` 并覆写 `optimizer_steps: 8`。八卡入口使用 `CONFIG=finetune/OHT/configs/oht_real_chunk_v4_periodic_8x40.yaml GPUS_PER_NODE=8 bash finetune/OHT/train_chunk_repair.sh "$REPLAY" "$RUN" "$INIT"`，可附加 `--check-only` 做 CPU 预检。短测或换卡应使用自己的新输出目录。评估 replay 须与 checkpoint 的契约一致，重分组后训练和比较都应使用新契约。

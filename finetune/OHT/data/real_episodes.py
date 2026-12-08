@@ -41,7 +41,7 @@ def _lineage_root(source, parents):
     return current
 
 
-def episode_records(export_root, seed):
+def episode_records(export_root, seed, *, single_holdout=False):
     """Keep recordings that share a replay source in one split."""
     export_root = Path(export_root)
     dataset = export_root / DATASET_PATH
@@ -81,6 +81,8 @@ def episode_records(export_root, seed):
         root = _lineage_root(record["source_episode"], parents)
         record["source_root"] = root
         groups[f"{REAL_TASK}/{record['episode_index']}"] = root
+    if single_holdout:
+        return split_records(records, seed, fractions=(.8, 0., .2), groups=groups)
     return split_records(records, seed, groups=groups)
 
 
