@@ -4,6 +4,26 @@ from dataclasses import dataclass
 from numbers import Real
 
 
+def validate_rlbench_backbone(exp_cfg, mvt_cfg):
+    from bridgevla.mvt.backbone_config import backbone_settings
+
+    backbone = backbone_settings(mvt_cfg)
+    prefix = exp_cfg.freeze_backbone_prefix_layers
+    if backbone['type'] == 'paligemma':
+        if prefix:
+            raise ValueError('PaliGemma uses freeze_gemma_prefix_layers')
+        return backbone['type']
+
+    if prefix < 0 or (backbone['num_layers'] and prefix > backbone['num_layers']):
+        raise ValueError('freeze_backbone_prefix_layers must be between zero and the retained SmolVLM2 layer count')
+    for name in ('freeze_gemma_prefix_layers', 'efficient_paligemma_forward', 'gpu_paligemma_preprocessing'):
+        if exp_cfg[name]:
+            raise ValueError(f'SmolVLM2 requires {name} to be disabled')
+    if exp_cfg.peract.gemma_lr:
+        raise ValueError('SmolVLM2 uses peract.lr. Set peract.gemma_lr to zero')
+    return backbone['type']
+
+
 def format_training_metrics(metrics) -> str:
     """Keep small losses, support counts and physical errors visible in text."""
     return ' '.join(

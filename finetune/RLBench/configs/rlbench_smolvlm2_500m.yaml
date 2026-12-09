@@ -1,0 +1,23 @@
+exp_id: rlbench_smolvlm2_500m
+tasks: all
+bs: 4
+num_workers: 3
+epochs: 100
+train_iter: 160000
+global_batch_size: 192
+max_optimizer_steps: 83300
+gradient_checkpointing: True
+freeze_vision_tower: True
+freeze_backbone_prefix_layers: 8
+checkpoint_every_epochs: 10
+seed: 0
+sample_distribution_mode: task_uniform
+use_scheduler: False
+peract:
+  lr: 8e-5
+  optimizer_type: adamw
+  transform_augmentation_xyz: [0.125, 0.125, 0.125]
+  transform_augmentation_rpy: [0.0, 0.0, 45.0]
+rvt:
+  place_with_mean: False
+  img_aug: 0.0

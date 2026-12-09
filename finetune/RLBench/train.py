@@ -59,6 +59,7 @@ from training_utils import (
     optimizer_steps_per_epoch,
     resolve_training_epochs,
     should_disable_rgc_loss,
+    validate_rlbench_backbone,
 )
 from training_visualization import (
     record_training_visualization,
@@ -758,8 +759,18 @@ def set_training_seed(seed, rank):
 
 def freeze_backbone_modules(
     backbone, freeze_vision_tower, freeze_language_model=False,
-    freeze_gemma_prefix_layers=0, freeze_multimodal_projector=False,
+    freeze_gemma_prefix_layers=0, freeze_multimodal_projector=False, *,
+    freeze_backbone_prefix_layers=0,
 ):
+    if getattr(backbone.mvt1, 'backbone_type', 'paligemma') == 'smolvlm2':
+        from bridgevla.mvt.smolvlm import freeze_modules
+
+        trainable_before = sum(parameter.numel() for parameter in backbone.parameters() if parameter.requires_grad)
+        freeze_modules(backbone.mvt1.model, vision=freeze_vision_tower, language=freeze_language_model,
+                       projector=freeze_multimodal_projector, prefix_layers=freeze_backbone_prefix_layers)
+        trainable_after = sum(parameter.numel() for parameter in backbone.parameters() if parameter.requires_grad)
+        return trainable_before - trainable_after
+
     from bridgevla.utils.paligemma_compat import gemma_decoder, paligemma_component
     freeze_names = ['lm_head', 'embed_tokens']
     if freeze_vision_tower:
@@ -822,6 +833,13 @@ def experiment(cmd_args):
         exp_cfg.merge_from_file(cmd_args.exp_cfg_path)
     if cmd_args.exp_cfg_opts != "":
         exp_cfg.merge_from_list(cmd_args.exp_cfg_opts.split(" "))
+
+    mvt_cfg = mvt_cfg_mod.get_cfg_defaults()
+    if cmd_args.mvt_cfg_path != "":
+        mvt_cfg.merge_from_file(cmd_args.mvt_cfg_path)
+    if cmd_args.mvt_cfg_opts != "":
+        mvt_cfg.merge_from_list(cmd_args.mvt_cfg_opts.split(" "))
+    smolvlm2 = validate_rlbench_backbone(exp_cfg, mvt_cfg) == 'smolvlm2'
 
     exp_cfg.epochs = resolve_training_epochs(exp_cfg.epochs, cmd_args.epochs)
     cmd_args.epochs = exp_cfg.epochs
@@ -1089,12 +1107,6 @@ def experiment(cmd_args):
     if local_rank== 0:
         print("Created Dataset. Time Cost: {} minutes".format((t_end - t_start) / 60.0))
 
-    mvt_cfg = mvt_cfg_mod.get_cfg_defaults()
-    if cmd_args.mvt_cfg_path != "":
-        mvt_cfg.merge_from_file(cmd_args.mvt_cfg_path)
-    if cmd_args.mvt_cfg_opts != "":
-        mvt_cfg.merge_from_list(cmd_args.mvt_cfg_opts.split(" "))
-
     mvt_cfg.feat_dim = get_num_feat(exp_cfg.peract)
     mvt_cfg.freeze()
 
@@ -1162,22 +1174,22 @@ def experiment(cmd_args):
         backbone.mvt1.enable_gpu_paligemma_preprocessing()
     if exp_cfg.gradient_checkpointing:
         backbone.mvt1.enable_gradient_checkpointing()
-    if reduced_hardware_mode:
+    if reduced_hardware_mode or smolvlm2:
         frozen_params = freeze_backbone_modules(
             backbone, cmd_args.freeze_vision_tower,
             cmd_args.freeze_language_model,
             exp_cfg.freeze_gemma_prefix_layers,
             exp_cfg.freeze_multimodal_projector,
+            freeze_backbone_prefix_layers=exp_cfg.freeze_backbone_prefix_layers,
         )
-        if exp_cfg.freeze_gemma_prefix_layers:
-            print(
-                'Freeze first '
-                f'{exp_cfg.freeze_gemma_prefix_layers} Gemma layers'
-            )
+        prefix_layers = exp_cfg.freeze_backbone_prefix_layers if smolvlm2 else exp_cfg.freeze_gemma_prefix_layers
+        language_name = 'SmolVLM2' if smolvlm2 else 'Gemma'
+        if prefix_layers:
+            print(f'Freeze first {prefix_layers} {language_name} layers')
         if exp_cfg.freeze_multimodal_projector:
-            print('Freeze PaliGemma multimodal projector weights')
+            print('Freeze multimodal projector weights')
         if cmd_args.freeze_language_model:
-            print('Freeze Gemma language model')
+            print(f'Freeze {language_name} language model')
         if cmd_args.freeze_vision_tower:
             print("Freeze vision tower")
         print(f"Frozen parameters: {frozen_params / 1e9:.2f} billion")
@@ -1197,7 +1209,7 @@ def experiment(cmd_args):
         **exp_cfg.rvt,
     )
 
-    if not reduced_hardware_mode:
+    if not (reduced_hardware_mode or smolvlm2):
         freeze_names = ["lm_head", "embed_tokens"]
         if cmd_args.freeze_vision_tower:
             freeze_names.append("vision_tower")

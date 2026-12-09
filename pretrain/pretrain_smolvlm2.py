@@ -1,4 +1,4 @@
-"""Train an OHT-compatible SmolVLM2 object heatmap checkpoint on RoboPoint."""
+"""Train a SmolVLM2 object heatmap checkpoint on RoboPoint for BridgeVLA fine-tuning."""
 
 import argparse
 from dataclasses import dataclass
@@ -26,6 +26,21 @@ from .robopoint import RoboPointDataset, object_heatmap_target
 DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / 'finetune/OHT/configs/oht_chunk_v4_smolvlm2_500m.yaml'
 
 
+def load_pretraining_config(config_path, mvt_config_path=None):
+    if mvt_config_path is None:
+        return load(config_path or DEFAULT_CONFIG)
+
+    from bridgevla.config import get_cfg_defaults as get_experiment_defaults
+    from finetune.RLBench.training_utils import validate_rlbench_backbone
+
+    exp_cfg = get_experiment_defaults()
+    exp_cfg.merge_from_file(str(config_path))
+    mvt_cfg = get_cfg_defaults()
+    mvt_cfg.merge_from_file(str(mvt_config_path))
+    validate_rlbench_backbone(exp_cfg, mvt_cfg)
+    return dict(exp_cfg, mvt=mvt_cfg)
+
+
 @dataclass
 class ObjectHeatmapCollator:
     image_size: int
@@ -47,7 +62,7 @@ class SmolVLM2ObjectHeatmap(nn.Module):
         mvt = config['mvt']
         backbone = backbone_settings(mvt)
         if backbone['type'] != 'smolvlm2':
-            raise ValueError('Object heatmap pretraining requires an OHT SmolVLM2 config')
+            raise ValueError('Object heatmap pretraining requires a SmolVLM2 configuration')
         defaults = get_cfg_defaults()
         self.model, self.processor = load_smolvlm(
             backbone['model_id'], backbone['num_layers'], device,
@@ -102,10 +117,11 @@ class ObjectHeatmapTrainer(Trainer):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path, default=DEFAULT_CONFIG, help='OHT SmolVLM2 YAML used for both stages')
+    parser.add_argument('--config', type=Path, help='OHT SmolVLM2 YAML or RLBench experiment YAML')
+    parser.add_argument('--mvt-config', type=Path, help='RLBench MVT YAML used for both stages')
     parser.add_argument('--json-detection-path', type=Path, required=True)
     parser.add_argument('--image-folder', type=Path, required=True, help='Root of image paths in the detection JSON')
-    parser.add_argument('--output', type=Path, required=True, help='Checkpoint directory for OHT --pretrain-path')
+    parser.add_argument('--output', type=Path, required=True, help='Heatmap checkpoint directory for fine-tuning')
     parser.add_argument('--epochs', type=float, default=8)
     parser.add_argument('--batch-size', type=int, default=4, help='Per-device batch size')
     parser.add_argument('--grad-accum', type=int, default=1)
@@ -117,6 +133,8 @@ def main(argv=None):
     parser.add_argument('--resume', type=Path, help='Continue from an intermediate checkpoint-N directory')
     parser.add_argument('--cpu', action='store_true', help='Use the CPU for a small smoke test')
     args = parser.parse_args(argv)
+    if args.mvt_config is not None and args.config is None:
+        parser.error('--mvt-config requires an RLBench experiment YAML in --config')
     if not args.cpu and not torch.cuda.is_available():
         parser.error('CUDA is required for training. Use --cpu for a smoke test.')
     if args.batch_size < 1 or args.grad_accum < 1 or args.epochs <= 0 or args.save_steps < 1:
@@ -126,7 +144,7 @@ def main(argv=None):
     if not args.image_folder.is_dir():
         parser.error(f'Missing image folder at {args.image_folder}')
 
-    config = load(args.config)
+    config = load_pretraining_config(args.config, args.mvt_config)
     training_args = TrainingArguments(
         output_dir=str(args.output), num_train_epochs=args.epochs, max_steps=args.max_steps,
         per_device_train_batch_size=args.batch_size, gradient_accumulation_steps=args.grad_accum,

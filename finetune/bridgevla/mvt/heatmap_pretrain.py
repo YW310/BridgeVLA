@@ -34,7 +34,7 @@ def read_heatmap_spec(directory, backbone):
         raise ValueError('Unsupported SmolVLM2 object heatmap checkpoint format')
     if spec.get('backbone') != backbone:
         raise ValueError('Object heatmap checkpoint backbone mismatch. Use the same mvt backbone source, '
-                         'assets and layer settings in pretraining and OHT')
+                         'assets and layer settings in pretraining and fine-tuning')
     if not (directory / WEIGHTS_NAME).is_file():
         raise ValueError(f'Object heatmap checkpoint is missing {directory / WEIGHTS_NAME}')
     return spec

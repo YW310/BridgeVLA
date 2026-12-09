@@ -538,3 +538,84 @@ def test_robopoint_smolvlm_pretraining_initializes_v4(tiny, monkeypatch, tmp_pat
     save_file(weights, str(incomplete / WEIGHTS_NAME))
     with pytest.raises(ValueError, match='checkpoint tensors.*up0.net_out.0.weight'):
         build_agent(config, contract, torch.device('cpu'), pretrain_path=incomplete)
+
+
+def test_rlbench_smolvlm_heatmap_handoff_and_two_stage_training(tiny, monkeypatch, tmp_path):
+    pytest.importorskip('accelerate')
+    import yaml
+    from safetensors.torch import load_file
+    from bridgevla.models.bridgevla_agent import RVTAgent
+    from bridgevla.mvt.mvt import MVT
+    from pretrain.pretrain_smolvlm2 import load_pretraining_config, main
+    from test_paligemma_runtime_compat import actual_function
+
+    model, processor = tiny
+    assets = tmp_path / 'smolvlm2'
+    model.config.save_pretrained(assets)
+    processor.save_pretrained(assets)
+    policy = tmp_path / 'smolvla_base_org'
+    save_smolvla_checkpoint(model, policy, str(assets))
+    preset = ROOT / 'finetune/RLBench/configs/rlbench_smolvlm2_500m.yaml'
+    exp_cfg = yaml.safe_load(preset.read_text(encoding='utf-8'))
+    exp_cfg['freeze_backbone_prefix_layers'] = 1
+    exp_path = tmp_path / 'exp_cfg.yaml'
+    exp_path.write_text(yaml.safe_dump(exp_cfg), encoding='utf-8')
+    preset = ROOT / 'finetune/bridgevla/mvt/configs/rvt2_smolvlm2_500m.yaml'
+    mvt_cfg = yaml.safe_load(preset.read_text(encoding='utf-8'))
+    mvt_cfg.update(backbone_model_id=str(policy), backbone_num_layers=2, img_size=16, img_patch_size=8, final_dim=16)
+    mvt_path = tmp_path / 'mvt_cfg.yaml'
+    mvt_path.write_text(yaml.safe_dump(mvt_cfg), encoding='utf-8')
+    images(1, 1)[0][0].save(tmp_path / 'frame.png')
+    annotation = tmp_path / 'detection_data.json'
+    annotation.write_text(json.dumps([dict(image='frame.png', conversations=[
+        dict(value='<image>\nPlease provide the bounding box coordinate of the region this sentence describes: red target'),
+        dict(value='[0.25, 0.25, 0.5, 0.5]'),
+    ])]), encoding='utf-8')
+    output = tmp_path / 'pretrain'
+    main(['--config', str(exp_path), '--mvt-config', str(mvt_path), '--json-detection-path', str(annotation),
+          '--image-folder', str(tmp_path), '--output', str(output), '--cpu', '--max-steps', '2'])
+
+    class Renderer:
+        num_img = 3
+
+        def __init__(self, img_size, **kwargs):
+            self.size = img_size
+
+        def __call__(self, points, features, **kwargs):
+            return features.mean(dim=0).expand(self.num_img, *self.size, features.shape[-1])
+
+        def get_pt_loc_on_img(self, points, **kwargs):
+            pixels = (points[..., :2] + 1) * (self.size[0] / 2)
+            return pixels[:, :, None].expand(-1, -1, self.num_img, -1)
+
+    monkeypatch.setitem(sys.modules, 'point_renderer.rvt_renderer', SimpleNamespace(RVTBoxRenderer=Renderer))
+    monkeypatch.setitem(sys.modules, 'point_renderer.rvt_ops',
+                        SimpleNamespace(select_feat_from_hm=lambda points, feat: (feat.mean((-2, -1)),)))
+    cfg = load_pretraining_config(exp_path, mvt_path)
+    network = MVT(renderer_device='cpu', load_pretrain=True, pretrain_path=output, **cfg['mvt'])
+    state = network.mvt1.state_dict()
+    for name, weight in load_file(str(output / 'model.safetensors')).items():
+        torch.testing.assert_close(state[name], weight.to(state[name].dtype), atol=0, rtol=0)
+    freeze = actual_function('finetune/RLBench/train.py', 'freeze_backbone_modules')
+    freeze(network, cfg['freeze_vision_tower'], freeze_backbone_prefix_layers=cfg['freeze_backbone_prefix_layers'])
+    network.mvt1.enable_gradient_checkpointing()
+    agent = RVTAgent(network=network, stage_two=True, rot_ver=1, scene_bounds=[-1.] * 3 + [1.] * 3,
+                     cameras=['front'], **cfg['peract'], **cfg['rvt'])
+    agent.build(training=True, device=torch.device('cpu'))
+    network.train()
+    output = network(pc=[torch.rand(8, 3), torch.rand(8, 3)], img_feat=[torch.rand(8, 3), torch.rand(8, 3)],
+                     language_goal=[[['red target']], [['blue target']]], wpt_local=torch.zeros(2, 3),
+                     rot_x_y=torch.zeros(2, 2, dtype=torch.long))
+    assert output['trans'].shape == output['mvt2']['trans'].shape == (2, 3, 16, 16)
+    q_trans, q_rot, q_grip, q_collision, _, _ = agent.get_q(output, (2, 3, 16, 16))
+    assert q_trans.shape == (2, 256, 6) and q_rot.shape == (2, 216)
+    loss = sum(tensor.square().mean() for tensor in (q_trans, q_rot, q_grip, q_collision))
+    assert torch.isfinite(loss)
+    loss.backward()
+    core = network.mvt1.model.model
+    assert all(param.grad is None for param in core.vision_model.parameters())
+    assert all(param.grad is None for param in core.text_model.layers[0].parameters())
+    assert core.connector.modality_projection.proj.weight.grad.abs().sum() > 0
+    assert core.text_model.layers[1].self_attn.q_proj.weight.grad.abs().sum() > 0
+    assert network.mvt1.up0.net_out[0].weight.grad.abs().sum() > 0
+    agent._optimizer.step()

@@ -36,6 +36,31 @@ For the LeRobot-backed lightweight OHT presets, use the SmolVLM2 entry point wit
 
 Prepare the dataset using [PerAct data generation](https://github.com/peract/peract?tab=readme-ov-file#data-generation), or download the [raw demonstrations](https://huggingface.co/datasets/LPY/BridgeVLA_RLBench_TRAIN_DATA/tree/main) / [prebuilt replay](https://huggingface.co/datasets/LPY/BridgeVLA_RLBench_TRAIN_BUFFER/tree/main). The standard training entry can convert raw data when replay is missing; for distributed runs, prepare it first with the [standalone replay generator](replay.md).
 
+<a id="rlbench-smolvlm2-pipeline"></a>
+
+### SmolVLM2 一键预训练和 RLBench 微调
+
+在配置好 RLBench 和 CUDA 的训练环境中运行。热图预训练使用 `transformers==4.51.3`、`accelerate==1.6.0` 和 `num2words`。
+脚本的第一个参数是已解压的 RoboPoint 数据目录，第二个参数是含各任务 `.replay` 文件的 RLBench 训练 buffer，第三个参数是输出目录。
+[启动脚本](../../finetune/RLBench/train_smolvlm2_pipeline.sh)
+
+```bash
+GPUS_PER_NODE=1 bash finetune/RLBench/train_smolvlm2_pipeline.sh \
+  LPY/BridgeVLA/pretrain_data \
+  LPY/BridgeVLA_RLBench_TRAIN_Buffer \
+  exp/rlbench-smolvla-robopoint
+```
+
+两阶段共用 RLBench 实验配置和 MVT 配置。使用本地 `smolvla_base_org` 时，在 MVT YAML 中将 `backbone_model_id` 设为其绝对路径，
+并可通过 `backbone_assets_id` 指定 SmolVLM2 配置和 processor 的本地目录。可用 `RLBENCH_EXP_CONFIG` 和 `RLBENCH_MVT_CONFIG` 指定自定义配置。
+[默认实验配置](../../finetune/RLBench/configs/rlbench_smolvlm2_500m.yaml) · [默认 MVT 配置](../../finetune/bridgevla/mvt/configs/rvt2_smolvlm2_500m.yaml)
+
+预训练产物保存到输出目录的 `pretrain/`，随后自动传给 RLBench 的 `--pretrain_path`。微调日志及 checkpoint 位于 `rlbench/` 下。
+重跑同一目录会复用完成的热图 checkpoint。预训练中断时，可设置 `RLBENCH_PRETRAIN_RESUME=/path/to/pretrain/checkpoint-N` 后重跑。
+在命令末尾加 `--` 可传递 RLBench 参数，例如 `-- --exp_cfg_opts "tasks open_drawer" --epochs 1`。
+
+### RLBench training launcher
+
 Run from the repository root after configuring the simulator environment in [installation](installation.md).
 Use `train_8x40.sh` for any single-node GPU count; its name does not require 8 GPUs.
 The old RLBench `train.sh` hardcodes server paths and two GPUs, and forwards unquoted `$@`,
@@ -82,7 +107,7 @@ GPUS_PER_NODE=2 bash train_8x40.sh --exp_cfg_path configs/rlbench_config.yaml \
 
 | Config（省略 `rlbench_` 前缀及 `.yaml`） | 对应 replay 目录 |
 | --- | --- |
-| `config`、`config_small`、`full_8x40`、`trend_8x40` | `BridgeVLA_RLBench_TRAIN_Buffer`；调试可用 `BridgeVLA_RLBench_TINY_Buffer` |
+| `config`、`config_small`、`full_8x40`、`trend_8x40`、`smolvlm2_500m` | `BridgeVLA_RLBench_TRAIN_Buffer`；调试可用 `BridgeVLA_RLBench_TINY_Buffer` |
 | `o2_gt_instance` | `BridgeVLA_RLBench_TRAIN_TASK_OBJECT_Buffer`；调试可用 `BridgeVLA_RLBench_TINY_TASK_OBJECT_Buffer`，T/R 为启发式角色 |
 | `o2_semantic_gt`、`o2_semantic_gt_joint`、`o2_semantic_gt_relation_anchor` | `BridgeVLA_RLBench_SEMANTIC_GT_MASK_VERIFIED_Buffer`；默认非严格，严格模式要求全量验收 |
 | `o2_internal_slots` | 推荐同一 Semantic-GT buffer；旧配置未强制语义审计，也允许启发式物体 buffer，但监督质量不同 |

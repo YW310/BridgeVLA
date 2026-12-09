@@ -28,6 +28,8 @@ _C.gpu_paligemma_preprocessing = False
 _C.flash_attention_2 = False
 # Number of leading Gemma decoder layers whose weights are frozen.
 _C.freeze_gemma_prefix_layers = 0
+# Number of leading SmolVLM2 decoder layers whose weights are frozen.
+_C.freeze_backbone_prefix_layers = 0
 # Freeze weights only; the projector always remains in the forward path.
 _C.freeze_multimodal_projector = False
 _C.freeze_vision_tower = False
