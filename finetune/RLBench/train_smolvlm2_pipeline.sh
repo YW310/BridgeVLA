@@ -12,7 +12,7 @@ Relative data and configuration paths are resolved from the repository root.
 
 Environment options:
   RLBENCH_EXP_CONFIG=finetune/RLBench/configs/rlbench_smolvlm2_500m.yaml
-  RLBENCH_MVT_CONFIG=finetune/bridgevla/mvt/configs/rvt2_smolvlm2_500m.yaml
+  RLBENCH_MVT_CONFIG=path/to/optional-separate-mvt.yaml
   GPUS_PER_NODE=1 RLBENCH_PRETRAIN_BATCH_SIZE=4 RLBENCH_PRETRAIN_EPOCHS=8
   RLBENCH_PRETRAIN_RESUME=path/to/pretrain/checkpoint-N
 
@@ -51,7 +51,11 @@ for option in "$@"; do
 done
 
 exp_config="$(realpath -m -- "${RLBENCH_EXP_CONFIG:-finetune/RLBench/configs/rlbench_smolvlm2_500m.yaml}")"
-mvt_config="$(realpath -m -- "${RLBENCH_MVT_CONFIG:-finetune/bridgevla/mvt/configs/rvt2_smolvlm2_500m.yaml}")"
+mvt_config="${RLBENCH_MVT_CONFIG:-}"
+if [[ -n $mvt_config ]]; then
+    mvt_config="$(realpath -m -- "$mvt_config")"
+    [[ -f $mvt_config ]] || fail "Missing RLBench MVT config at $mvt_config"
+fi
 gpus="${GPUS_PER_NODE:-1}"
 pretrain_dir="${run_dir}/pretrain"
 resume="${RLBENCH_PRETRAIN_RESUME:-}"
@@ -61,7 +65,6 @@ fi
 
 [[ $gpus =~ ^[1-9][0-9]*$ ]] || fail 'GPUS_PER_NODE must be a positive integer'
 [[ -f $exp_config ]] || fail "Missing RLBench experiment config at $exp_config"
-[[ -f $mvt_config ]] || fail "Missing RLBench MVT config at $mvt_config"
 [[ -d $replay_dir ]] && [[ -n $(find -L "$replay_dir" -mindepth 2 -maxdepth 2 -type f -name '*.replay' -print -quit) ]] ||
     fail "Missing prebuilt RLBench replay under $replay_dir"
 
@@ -69,10 +72,27 @@ fi
 # any paths in the model configuration resolve the same way in both stages.
 cd "$script_dir"
 export PYTHONPATH="${repo_root}:${repo_root}/finetune${PYTHONPATH:+:${PYTHONPATH}}"
+mvt_config="$(python - "$exp_config" "$mvt_config" "${repo_root}/finetune/bridgevla/mvt/configs/rvt2_smolvlm2_500m.yaml" <<'PY'
+import sys
+from bridgevla.config import load_rlbench_configs
+
+exp_path, mvt_path, legacy_mvt_path = sys.argv[1:]
+_, _, source = load_rlbench_configs(exp_path, mvt_path or None, fallback_mvt_path=legacy_mvt_path)
+if source != exp_path:
+    print(source)
+PY
+)"
+pretrain_mvt=()
+rlbench_mvt=()
+if [[ -n $mvt_config ]]; then
+    pretrain_mvt=(--mvt-config "$mvt_config")
+    rlbench_mvt=(--mvt_cfg_path "$mvt_config")
+fi
+
 if [[ -n $resume || ! -f $pretrain_dir/heatmap_pretrain.json || ! -f $pretrain_dir/model.safetensors ]]; then
     detection_json="${robopoint_dir}/detection_data.json"
     [[ -f $detection_json ]] || fail "Missing RoboPoint annotations at $detection_json"
-    pretrain_options=(--config "$exp_config" --mvt-config "$mvt_config" --json-detection-path "$detection_json"
+    pretrain_options=(--rlbench --config "$exp_config" "${pretrain_mvt[@]}" --json-detection-path "$detection_json"
         --image-folder "$robopoint_dir" --output "$pretrain_dir"
         --batch-size "${RLBENCH_PRETRAIN_BATCH_SIZE:-4}" --epochs "${RLBENCH_PRETRAIN_EPOCHS:-8}")
     if [[ -n $resume ]]; then
@@ -89,5 +109,5 @@ fi
 
 printf 'Starting RLBench training with %s\n' "$pretrain_dir"
 GPUS_PER_NODE="$gpus" exec bash "${script_dir}/train_8x40.sh" "$@" \
-    --exp_cfg_path "$exp_config" --mvt_cfg_path "$mvt_config" --train_replay_storage_dir "$replay_dir" \
+    --exp_cfg_path "$exp_config" "${rlbench_mvt[@]}" --train_replay_storage_dir "$replay_dir" \
     --load_pretrain --pretrain_path "$pretrain_dir" --log_dir "${run_dir}/rlbench"

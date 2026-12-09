@@ -51,9 +51,16 @@ GPUS_PER_NODE=1 bash finetune/RLBench/train_smolvlm2_pipeline.sh \
   exp/rlbench-smolvla-robopoint
 ```
 
-两阶段共用 RLBench 实验配置和 MVT 配置。使用本地 `smolvla_base_org` 时，在 MVT YAML 中将 `backbone_model_id` 设为其绝对路径，
-并可通过 `backbone_assets_id` 指定 SmolVLM2 配置和 processor 的本地目录。可用 `RLBENCH_EXP_CONFIG` 和 `RLBENCH_MVT_CONFIG` 指定自定义配置。
-[默认实验配置](../../finetune/RLBench/configs/rlbench_smolvlm2_500m.yaml) · [默认 MVT 配置](../../finetune/bridgevla/mvt/configs/rvt2_smolvlm2_500m.yaml)
+两阶段共用一份实验 YAML。使用本地模型时，在这份文件的 `mvt` 小节设置 `backbone_model_id`，并可用 `backbone_assets_id` 指定本地配置、processor 和 tokenizer。 [RLBench 单文件配置](../../finetune/RLBench/configs/rlbench_smolvlm2_500m.yaml)
+
+```yaml
+mvt:
+  backbone_model_id: "/data/models/lerobot/smolvla_base_org"
+  backbone_assets_id: "/data/models/HuggingFaceTB/SmolVLM2-500M-Video-Instruct"
+```
+
+使用自定义单文件时，在启动命令前设 `RLBENCH_EXP_CONFIG=/path/to/rlbench.yaml`。已有双文件配置也可以通过 `RLBENCH_MVT_CONFIG` 指定模型 YAML。
+训练会随 checkpoint 保存解析后的 `exp_cfg.yaml` 和 `mvt_cfg.yaml`，供评估直接加载。
 
 预训练产物保存到输出目录的 `pretrain/`，随后自动传给 RLBench 的 `--pretrain_path`。微调日志及 checkpoint 位于 `rlbench/` 下。
 重跑同一目录会复用完成的热图 checkpoint。预训练中断时，可设置 `RLBENCH_PRETRAIN_RESUME=/path/to/pretrain/checkpoint-N` 后重跑。

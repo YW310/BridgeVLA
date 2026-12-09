@@ -32,10 +32,9 @@ import torch
 import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel as DDP
 os.environ["BITSANDBYTES_NOWELCOME"] = "1"
-import bridgevla.config as exp_cfg_mod
 import bridgevla.models.bridgevla_agent as bridgevla_agent
-import bridgevla.mvt.config as mvt_cfg_mod
 
+from bridgevla.config import load_rlbench_configs
 from bridgevla.mvt.mvt import MVT
 from bridgevla.models.oracle_prior import resolve_object_prior_mode
 from bridgevla.utils.checkpoint_compat import remap_paligemma_state_dict
@@ -827,16 +826,13 @@ def experiment(cmd_args):
     local_rank = int(os.environ["LOCAL_RANK"])
     device_id = f"cuda:{local_rank}"
     torch.cuda.set_device(device_id)
-    exp_cfg = exp_cfg_mod.get_cfg_defaults()
-
-    if cmd_args.exp_cfg_path != "":
-        exp_cfg.merge_from_file(cmd_args.exp_cfg_path)
+    exp_cfg, mvt_cfg, _ = load_rlbench_configs(
+        cmd_args.exp_cfg_path, cmd_args.mvt_cfg_path,
+        fallback_mvt_path=Path(__file__).resolve().parents[1] / 'bridgevla/mvt/configs/rvt2.yaml',
+    )
     if cmd_args.exp_cfg_opts != "":
         exp_cfg.merge_from_list(cmd_args.exp_cfg_opts.split(" "))
 
-    mvt_cfg = mvt_cfg_mod.get_cfg_defaults()
-    if cmd_args.mvt_cfg_path != "":
-        mvt_cfg.merge_from_file(cmd_args.mvt_cfg_path)
     if cmd_args.mvt_cfg_opts != "":
         mvt_cfg.merge_from_list(cmd_args.mvt_cfg_opts.split(" "))
     smolvlm2 = validate_rlbench_backbone(exp_cfg, mvt_cfg) == 'smolvlm2'
@@ -1465,7 +1461,8 @@ if __name__ == "__main__":
     )
     parser.set_defaults(entry=lambda cmd_args: parser.print_help())
     parser.add_argument("--refresh_replay", action="store_true", default=False)
-    parser.add_argument("--mvt_cfg_path", type=str, default="../bridgevla/mvt/configs/rvt2.yaml")
+    parser.add_argument("--mvt_cfg_path", type=str,
+                        help="Optional MVT YAML override. Defaults to the experiment's mvt section or RVT2.")
     parser.add_argument("--exp_cfg_path", type=str, default="configs/rlbench_config.yaml")
     parser.add_argument("--mvt_cfg_opts", type=str, default="")
     parser.add_argument("--exp_cfg_opts", type=str, default="")

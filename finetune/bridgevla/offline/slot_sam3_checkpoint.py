@@ -32,14 +32,13 @@ def load_profile(path):
 
 
 def load_saved_configs(checkpoint, profile, exp_cfg_path=None, mvt_cfg_path=None):
-    from bridgevla.config import get_cfg_defaults
-    from bridgevla.mvt.config import get_cfg_defaults as mvt_defaults
+    from bridgevla.config import load_rlbench_configs
+
     folder = Path(checkpoint).resolve().parent
     exp_path = Path(exp_cfg_path) if exp_cfg_path else folder / 'exp_cfg.yaml'
-    mvt_path = Path(mvt_cfg_path) if mvt_cfg_path else folder / 'mvt_cfg.yaml'
-    exp, mvt = get_cfg_defaults(), mvt_defaults()
-    exp.merge_from_file(str(exp_path))
-    mvt.merge_from_file(str(mvt_path))
+    exp, mvt, mvt_path = load_rlbench_configs(
+        exp_path, mvt_cfg_path or None, fallback_mvt_path=folder / 'mvt_cfg.yaml',
+    )
     # Saved architecture is authoritative. A runtime profile cannot turn an
     # unrelated checkpoint into a role-query policy by changing config flags.
     for section, keys in (
@@ -65,7 +64,7 @@ def load_saved_configs(checkpoint, profile, exp_cfg_path=None, mvt_cfg_path=None
     # Match eval.load_agent's historical single-stage normalization choice.
     if not mvt.stage_two:
         exp.rvt.place_with_mean = True
-    return exp, mvt, exp_path.resolve(), mvt_path.resolve()
+    return exp, mvt, exp_path.resolve(), Path(mvt_path).resolve()
 
 
 def validate_checkpoint_metadata(checkpoint, cfg):

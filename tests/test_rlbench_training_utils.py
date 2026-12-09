@@ -95,7 +95,8 @@ class RLBenchTrainingUtilsTest(unittest.TestCase):
         experiment = next(node for node in tree.body
                           if isinstance(node, ast.FunctionDef) and node.name == 'experiment')
         begin = next(i for i, node in enumerate(experiment.body)
-                     if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == 'exp_cfg')
+                     if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)
+                     and ast.unparse(node.value.func) == 'load_rlbench_configs')
         end = next(i for i, node in enumerate(experiment.body)
                    if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == 'cmd_args.epochs')
         fragment = compile(ast.Module(body=experiment.body[begin:end + 1], type_ignores=[]),
@@ -103,13 +104,14 @@ class RLBenchTrainingUtilsTest(unittest.TestCase):
         for cli, options, expected in (([], '', 50), ([], 'epochs 60', 60),
                                         (['--epochs', '80'], 'epochs 60', 80)):
             with self.subTest(cli=cli, options=options):
-                config = SimpleNamespace(epochs=100)
-                config.merge_from_file = lambda path: setattr(config, 'epochs', 50)
+                config = SimpleNamespace(epochs=50)
                 config.merge_from_list = lambda pairs: setattr(config, 'epochs', int(pairs[1]))
                 arguments = SimpleNamespace(exp_cfg_path='profile.yaml', exp_cfg_opts=options,
-                                            epochs=parser.parse_args(cli).epochs)
+                                            mvt_cfg_path=None, mvt_cfg_opts='', epochs=parser.parse_args(cli).epochs)
                 scope = {'cmd_args': arguments,
-                         'exp_cfg_mod': SimpleNamespace(get_cfg_defaults=lambda: config),
+                         'Path': Path, '__file__': str(MODULE_PATH.with_name('train.py')),
+                         'load_rlbench_configs': lambda *args, **kwargs: (config, None, None),
+                         'validate_rlbench_backbone': lambda *args: 'paligemma',
                          'resolve_training_epochs': training_utils.resolve_training_epochs}
                 exec(fragment, scope)
                 self.assertEqual(config.epochs, expected)

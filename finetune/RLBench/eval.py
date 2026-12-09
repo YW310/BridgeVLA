@@ -45,10 +45,9 @@ from yarr.utils.rollout_generator import RolloutGenerator
 from yarr.utils.stat_accumulator import SimpleAccumulator
 from yarr.agents.agent import VideoSummary
 
-import bridgevla.mvt.config as default_mvt_cfg
 import bridgevla.models.bridgevla_agent as bridgevla_agent
-import bridgevla.config as default_exp_cfg
 
+from bridgevla.config import load_rlbench_configs
 from bridgevla.mvt.mvt import MVT
 from bridgevla.models.oracle_prior import resolve_object_prior_mode
 from bridgevla.libs.peract.helpers import utils
@@ -150,14 +149,12 @@ def load_agent(
     device = f"cuda:{device}"
     assert model_path is not None
 
-    # load exp_cfg
-    model_folder = os.path.join(os.path.dirname(model_path))
-
-    exp_cfg = default_exp_cfg.get_cfg_defaults()
-    if exp_cfg_path != None:
-        exp_cfg.merge_from_file(exp_cfg_path)
-    else:
-        exp_cfg.merge_from_file(os.path.join(model_folder, "exp_cfg.yaml"))
+    model_folder = os.path.dirname(model_path)
+    exp_cfg, mvt_cfg, _ = load_rlbench_configs(
+        exp_cfg_path if exp_cfg_path is not None else os.path.join(model_folder, "exp_cfg.yaml"),
+        mvt_cfg_path,
+        fallback_mvt_path=os.path.join(model_folder, "mvt_cfg.yaml"),
+    )
 
     if (exp_cfg.rvt.enable_slot_guided_sam3
             and exp_cfg.rvt.slot_guided_sam3_execution_mode == 'offline_experiment'):
@@ -184,21 +181,10 @@ def load_agent(
         # for backward compatibility
         exp_cfg.rvt.place_with_mean = True
 
-    exp_cfg.freeze()
-
-
-    mvt_cfg = default_mvt_cfg.get_cfg_defaults()
-    if mvt_cfg_path != None:
-        mvt_cfg.merge_from_file(mvt_cfg_path)
-    else:
-        mvt_cfg.merge_from_file(os.path.join(model_folder, "mvt_cfg.yaml"))
-
-    mvt_cfg.freeze()
-
     if mvt_cfg.stage_two:
-        exp_cfg.defrost()
         exp_cfg.rvt.place_with_mean = old_place_with_mean
-        exp_cfg.freeze()
+    exp_cfg.freeze()
+    mvt_cfg.freeze()
 
     rvt = MVT(
         renderer_device=device,
@@ -1092,6 +1078,8 @@ _FINETUNE_RUNTIME_FILES = (
     "bridgevla/models/refine_role_masks.py",
     "bridgevla/models/heatmap_transport.py",
     "bridgevla/models/soft_coarse_queries.py",
+    "bridgevla/config.py",
+    "bridgevla/mvt/config.py",
     "bridgevla/mvt/mvt.py",
     "bridgevla/mvt/mvt_single.py",
     "bridgevla/mvt/attn.py",
@@ -1157,10 +1145,9 @@ def _eval(args):
                 if args.exp_cfg_path is not None
                 else os.path.join(model_folder, "exp_cfg.yaml")
             )
-            effective_mvt_cfg = (
-                args.mvt_cfg_path
-                if args.mvt_cfg_path is not None
-                else os.path.join(model_folder, "mvt_cfg.yaml")
+            _, _, effective_mvt_cfg = load_rlbench_configs(
+                effective_exp_cfg, args.mvt_cfg_path,
+                fallback_mvt_path=os.path.join(model_folder, "mvt_cfg.yaml"),
             )
             (
                 eval_resume_signature,

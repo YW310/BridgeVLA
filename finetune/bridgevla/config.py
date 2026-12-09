@@ -172,3 +172,27 @@ _C.peract_official.cfg_path = "configs/peract_official_config.yaml"
 def get_cfg_defaults():
     """Get a yacs CfgNode object with default values for my_project."""
     return _C.clone()
+
+
+def load_rlbench_configs(exp_path, mvt_path=None, *, fallback_mvt_path=None):
+    """Resolve the experiment, MVT settings, and their model-config source."""
+    from .mvt.config import get_cfg_defaults as get_mvt_defaults
+
+    exp_cfg = get_cfg_defaults()
+    inline_mvt = None
+    if exp_path:
+        with open(exp_path, encoding='utf-8') as stream:
+            overrides = CN.load_cfg(stream)
+        inline_mvt = overrides.pop('mvt', None)
+        if inline_mvt is not None and not isinstance(inline_mvt, CN):
+            raise ValueError('The RLBench mvt section must be a mapping')
+        exp_cfg.merge_from_other_cfg(overrides)
+
+    mvt_cfg = get_mvt_defaults()
+    if mvt_path is None and inline_mvt is not None:
+        mvt_cfg.merge_from_other_cfg(inline_mvt)
+        return exp_cfg, mvt_cfg, exp_path
+    source = fallback_mvt_path if mvt_path is None else mvt_path
+    if source:
+        mvt_cfg.merge_from_file(str(source))
+    return exp_cfg, mvt_cfg, source

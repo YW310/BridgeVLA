@@ -1,21 +1,20 @@
 """Exercise the real eval config branch without simulator/Torch imports."""
 
 import ast
+from itertools import product
 import os
 from pathlib import Path
-from types import SimpleNamespace
+from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 
-from yacs.config import CfgNode
+import yaml
 
-from finetune.bridgevla import config as default_exp_cfg
-from finetune.bridgevla.mvt import config as default_mvt_cfg
+from finetune.bridgevla.config import load_rlbench_configs
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _isolated_loader_config_branch(exp_config, mvt_config):
+def _isolated_loader_config_branch():
     source = (ROOT / 'finetune/RLBench/eval.py').read_text(encoding='utf-8')
     function = next(node for node in ast.parse(source).body
                     if isinstance(node, ast.FunctionDef) and node.name == 'load_agent')
@@ -28,12 +27,12 @@ def _isolated_loader_config_branch(exp_config, mvt_config):
         prefix.append(node)
     else:
         raise AssertionError('Cannot isolate the eval config branch before MVT')
-    function.body = prefix + [ast.Return(value=ast.Name(id='exp_cfg', ctx=ast.Load()))]
+    configs = ast.Tuple(elts=[ast.Name(id=name, ctx=ast.Load()) for name in ('exp_cfg', 'mvt_cfg')], ctx=ast.Load())
+    function.body = prefix + [ast.Return(value=configs)]
     ast.fix_missing_locations(function)
     namespace = {
         'os': os,
-        'default_exp_cfg': SimpleNamespace(get_cfg_defaults=lambda: exp_config),
-        'default_mvt_cfg': SimpleNamespace(get_cfg_defaults=lambda: mvt_config),
+        'load_rlbench_configs': load_rlbench_configs,
     }
     exec(compile(ast.Module(body=[function], type_ignores=[]), '<eval-config>', 'exec'), namespace)
     return namespace['load_agent']
@@ -41,28 +40,34 @@ def _isolated_loader_config_branch(exp_config, mvt_config):
 
 class EvalPlaceWithMeanTest(unittest.TestCase):
     def test_rvt1_cli_override_and_rvt2_saved_config_for_all_flag_values(self):
-        for stage_two in (False, True):
-            for configured_mean in (False, True):
-                for use_input_mean in (False, True):
-                    with self.subTest(stage_two=stage_two,
-                                      configured_mean=configured_mean,
-                                      use_input_mean=use_input_mean):
-                        exp_config = default_exp_cfg.get_cfg_defaults()
-                        exp_config.rvt.place_with_mean = configured_mean
-                        mvt_config = default_mvt_cfg.get_cfg_defaults()
-                        mvt_config.stage_two = stage_two
-                        load_config = _isolated_loader_config_branch(exp_config, mvt_config)
-                        with patch.object(CfgNode, 'merge_from_file'):
-                            result = load_config(
-                                model_path='unused/model.pth',
-                                exp_cfg_path='unused/exp_cfg.yaml',
-                                mvt_cfg_path='unused/mvt_cfg.yaml',
-                                use_input_place_with_mean=use_input_mean,
-                            )
-                        expected = (configured_mean if stage_two or use_input_mean else True)
-                        self.assertIs(result.rvt.place_with_mean, expected)
-                        self.assertTrue(result.is_frozen())
-                        self.assertTrue(mvt_config.is_frozen())
+        load_config = _isolated_loader_config_branch()
+        flags = (False, True)
+        with TemporaryDirectory() as directory:
+            for layout, stage_two, configured_mean, use_input_mean in product(
+                    ('saved', 'inline', 'override'), flags, flags, flags):
+                with self.subTest(layout=layout, stage_two=stage_two, configured_mean=configured_mean,
+                                  use_input_mean=use_input_mean):
+                    model_dir = Path(directory) / layout
+                    model_dir.mkdir(exist_ok=True)
+                    exp_config = dict(rvt=dict(place_with_mean=configured_mean))
+                    mvt_config = dict(stage_two=stage_two)
+                    mvt_path = None
+                    if layout == 'saved':
+                        (model_dir / 'mvt_cfg.yaml').write_text(yaml.safe_dump(mvt_config), encoding='utf-8')
+                    else:
+                        exp_config['mvt'] = mvt_config
+                        if layout == 'override':
+                            exp_config['mvt'] = dict(stage_two=not stage_two)
+                            mvt_path = model_dir / 'override.yaml'
+                            mvt_path.write_text(yaml.safe_dump(mvt_config), encoding='utf-8')
+                    (model_dir / 'exp_cfg.yaml').write_text(yaml.safe_dump(exp_config), encoding='utf-8')
+                    exp, mvt = load_config(model_path=str(model_dir / 'model.pth'), mvt_cfg_path=mvt_path,
+                                           use_input_place_with_mean=use_input_mean)
+                    expected = configured_mean if stage_two or use_input_mean else True
+                    self.assertIs(exp.rvt.place_with_mean, expected)
+                    self.assertIs(mvt.stage_two, stage_two)
+                    self.assertTrue(exp.is_frozen())
+                    self.assertTrue(mvt.is_frozen())
 
 
 if __name__ == '__main__':

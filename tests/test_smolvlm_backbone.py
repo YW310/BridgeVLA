@@ -558,13 +558,10 @@ def test_rlbench_smolvlm_heatmap_handoff_and_two_stage_training(tiny, monkeypatc
     preset = ROOT / 'finetune/RLBench/configs/rlbench_smolvlm2_500m.yaml'
     exp_cfg = yaml.safe_load(preset.read_text(encoding='utf-8'))
     exp_cfg['freeze_backbone_prefix_layers'] = 1
+    exp_cfg['mvt'].update(backbone_model_id=str(policy), backbone_num_layers=2, img_size=16,
+                          img_patch_size=8, final_dim=16)
     exp_path = tmp_path / 'exp_cfg.yaml'
     exp_path.write_text(yaml.safe_dump(exp_cfg), encoding='utf-8')
-    preset = ROOT / 'finetune/bridgevla/mvt/configs/rvt2_smolvlm2_500m.yaml'
-    mvt_cfg = yaml.safe_load(preset.read_text(encoding='utf-8'))
-    mvt_cfg.update(backbone_model_id=str(policy), backbone_num_layers=2, img_size=16, img_patch_size=8, final_dim=16)
-    mvt_path = tmp_path / 'mvt_cfg.yaml'
-    mvt_path.write_text(yaml.safe_dump(mvt_cfg), encoding='utf-8')
     images(1, 1)[0][0].save(tmp_path / 'frame.png')
     annotation = tmp_path / 'detection_data.json'
     annotation.write_text(json.dumps([dict(image='frame.png', conversations=[
@@ -572,7 +569,7 @@ def test_rlbench_smolvlm_heatmap_handoff_and_two_stage_training(tiny, monkeypatc
         dict(value='[0.25, 0.25, 0.5, 0.5]'),
     ])]), encoding='utf-8')
     output = tmp_path / 'pretrain'
-    main(['--config', str(exp_path), '--mvt-config', str(mvt_path), '--json-detection-path', str(annotation),
+    main(['--rlbench', '--config', str(exp_path), '--json-detection-path', str(annotation),
           '--image-folder', str(tmp_path), '--output', str(output), '--cpu', '--max-steps', '2'])
 
     class Renderer:
@@ -591,7 +588,7 @@ def test_rlbench_smolvlm_heatmap_handoff_and_two_stage_training(tiny, monkeypatc
     monkeypatch.setitem(sys.modules, 'point_renderer.rvt_renderer', SimpleNamespace(RVTBoxRenderer=Renderer))
     monkeypatch.setitem(sys.modules, 'point_renderer.rvt_ops',
                         SimpleNamespace(select_feat_from_hm=lambda points, feat: (feat.mean((-2, -1)),)))
-    cfg = load_pretraining_config(exp_path, mvt_path)
+    cfg = load_pretraining_config(exp_path, rlbench=True)
     network = MVT(renderer_device='cpu', load_pretrain=True, pretrain_path=output, **cfg['mvt'])
     state = network.mvt1.state_dict()
     for name, weight in load_file(str(output / 'model.safetensors')).items():
