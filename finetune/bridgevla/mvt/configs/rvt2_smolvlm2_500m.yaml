@@ -1,4 +1,4 @@
-# RVT2 with the LeRobot SmolVLM2 backbone and native 8x8 token grid.
+# RVT2 with the SmolVLM2 backbone and native 8x8 token grid.
 stage_two: True
 norm_corr: True
 rend_three_views: True
@@ -15,6 +15,6 @@ st_wpt_loc_inp_no_noise: True
 wpt_img_aug: 0.0
 img_aug_2: 0.05
 backbone_type: smolvlm2
-backbone_model_id: lerobot/smolvla_base
+backbone_model_id: HuggingFaceTB/SmolVLM2-500M-Video-Instruct
 backbone_num_layers: 16
 final_dim: 960

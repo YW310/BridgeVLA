@@ -271,7 +271,8 @@ def test_light_presets_and_checkpoint_identity(name):
     config = load(ROOT / f'finetune/OHT/configs/{name}.yaml')
     identity = backbone_settings(config['mvt'])
     assert identity['type'] == 'smolvlm2' and identity['num_layers'] == 16
-    assert identity['model_id'] == 'lerobot/smolvla_base'
+    assert identity['model_id'] == 'HuggingFaceTB/SmolVLM2-500M-Video-Instruct'
+    assert 'assets_id' not in identity
     assert config['mvt']['img_patch_size'] == 28 and config['mvt']['final_dim'] == 960
     assert config['freeze_backbone_prefix_layers'] == 8
     assert not config['efficient_paligemma_forward'] and config['gradient_checkpointing']
@@ -374,6 +375,28 @@ def test_lerobot_checkpoint_rejects_missing_vlm_weights(tiny, tmp_path):
         load_smolvlm(str(checkpoint), 2, 'cpu')
 
 
+@pytest.mark.parametrize('missing', ['processor assets', 'num2words'])
+def test_lerobot_reports_processor_setup_errors_before_loading_weights(tiny, monkeypatch, tmp_path, missing):
+    from bridgevla.mvt.smolvlm import load_smolvlm
+    from transformers import utils
+
+    model, processor = tiny
+    assets = tmp_path / 'smolvlm2'
+    model.config.save_pretrained(assets)
+    policy = tmp_path / 'smolvla_base_org'
+    policy.mkdir()
+    (policy / 'config.json').write_text(json.dumps(dict(
+        type='smolvla', vlm_model_name=str(assets), num_vlm_layers=2)), encoding='utf-8')
+    if missing == 'num2words':
+        processor.save_pretrained(assets)
+        monkeypatch.setattr(utils, 'is_num2words_available', lambda: False)
+        with pytest.raises(ImportError, match='python -m pip install.*num2words'):
+            load_smolvlm(str(policy), 2, 'cpu')
+    else:
+        with pytest.raises(ValueError, match=r'Cannot load SmolVLM2 processor.*smolvlm2'):
+            load_smolvlm(str(policy), 2, 'cpu')
+
+
 @pytest.mark.parametrize('checkpoint_format', ['smolvlm', 'smolvla'])
 def test_local_pretrained_loader_and_oht_construction_use_smol_freezing(tiny, monkeypatch, tmp_path, checkpoint_format):
     from bridgevla.mvt.smolvlm import load_smolvlm
@@ -442,13 +465,11 @@ def test_robopoint_smolvlm_pretraining_initializes_v4(tiny, monkeypatch, tmp_pat
     from pretrain.robopoint import RoboPointDataset
 
     model, processor = tiny
-    assets = tmp_path / 'smolvlm2'
-    model.config.save_pretrained(assets)
-    processor.save_pretrained(assets)
-    policy = tmp_path / 'smolvla_base_org'
-    save_smolvla_checkpoint(model, policy, 'HuggingFaceTB/SmolVLM2-500M-Video-Instruct')
+    snapshot = tmp_path / 'smolvlm2'
+    model.save_pretrained(snapshot)
+    processor.save_pretrained(snapshot)
     config = load(ROOT / 'finetune/OHT/configs/oht_chunk_v4_smolvlm2_500m.yaml')
-    config['mvt'].update(backbone_model_id=str(policy), backbone_assets_id=str(assets), backbone_num_layers=2,
+    config['mvt'].update(backbone_model_id=str(snapshot), backbone_num_layers=2,
                          img_size=16, img_patch_size=8, final_dim=16)
     config['chunk_policy'].update(hidden_dim=16, heads=2, layers=1, action_position_scale=.1,
                                   proprio_center=[0.] * 7, proprio_scale=[1.] * 7)
@@ -550,15 +571,15 @@ def test_rlbench_smolvlm_heatmap_handoff_and_two_stage_training(tiny, monkeypatc
     from test_paligemma_runtime_compat import actual_function
 
     model, processor = tiny
-    assets = tmp_path / 'smolvlm2'
-    model.config.save_pretrained(assets)
-    processor.save_pretrained(assets)
-    policy = tmp_path / 'smolvla_base_org'
-    save_smolvla_checkpoint(model, policy, str(assets))
+    snapshot = tmp_path / 'smolvlm2'
+    model.save_pretrained(snapshot)
+    processor.save_pretrained(snapshot)
     preset = ROOT / 'finetune/RLBench/configs/rlbench_smolvlm2_500m.yaml'
     exp_cfg = yaml.safe_load(preset.read_text(encoding='utf-8'))
+    identity = backbone_settings(exp_cfg['mvt'])
+    assert identity == dict(type='smolvlm2', model_id='HuggingFaceTB/SmolVLM2-500M-Video-Instruct', num_layers=16)
     exp_cfg['freeze_backbone_prefix_layers'] = 1
-    exp_cfg['mvt'].update(backbone_model_id=str(policy), backbone_num_layers=2, img_size=16,
+    exp_cfg['mvt'].update(backbone_model_id=str(snapshot), backbone_num_layers=2, img_size=16,
                           img_patch_size=8, final_dim=16)
     exp_path = tmp_path / 'exp_cfg.yaml'
     exp_path.write_text(yaml.safe_dump(exp_cfg), encoding='utf-8')

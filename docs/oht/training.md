@@ -520,10 +520,7 @@ flow_state 再加本体归一化、逐层状态与 key gate，regression_state/d
 
 ## SmolVLM2 轻量 backbone（实验）
 
-两份轻量配置从 `lerobot/smolvla_base` 读取 SmolVLM2 backbone。它们只取视觉编码器、connector 和语言模型权重，
-继续使用 BridgeVLA 的多视角热图、两级定位和 chunk decoder。配置和 processor 来自 SmolVLA 的
-`vlm_model_name`，即 `HuggingFaceTB/SmolVLM2-500M-Video-Instruct`。这一步只读取配置和 processor 文件，
-完整的 SmolVLM2 权重无需另行下载。[SmolVLA 配置](https://huggingface.co/lerobot/smolvla_base/blob/main/config.json)
+两份轻量配置从 `HuggingFaceTB/SmolVLM2-500M-Video-Instruct` 加载主干和 processor，继续使用 BridgeVLA 的多视角热图、两级定位和 chunk decoder。 [SmolVLM2 模型目录](../guides/training.md#smolvlm2-backbone)
 
 | 配置 | 用途 |
 | --- | --- |
@@ -545,24 +542,13 @@ RGB 扰动在转为 8 位图像前裁剪到 `[0, 1]`，以避免越界值回绕�
 与 PaliGemma 的注意力方式不同。
 启用 gradient checkpointing 时，V4 joint 的预测分支保持评估模式，并在反向传播时重算编码。
 
-安装 OHT 模型环境依赖。训练机上已有 `smolvla_base_org` 时，将以下字段合并到现有 `mvt`。
-[OHT 模型环境依赖](../../finetune/OHT/requirements-model.txt)
-
-```yaml
-mvt:
-  backbone_model_id: "/path/to/lerobot/smolvla_base_org"
-  backbone_assets_id: "/path/to/HuggingFaceTB/SmolVLM2-500M-Video-Instruct"
-```
-
-`backbone_model_id` 指向含 `config.json` 和 `model.safetensors` 的 SmolVLA 目录。
-`backbone_assets_id` 是可选的 SmolVLM2 配置、图像 processor 和 tokenizer 目录。若这些文件已在 Hugging Face 缓存，
-可省略该字段。也可以直接使用原始 SmolVLM2，把它的目录或 ID 填入 `backbone_model_id`，省略 `backbone_assets_id`。
+安装 OHT 模型环境依赖。使用本地模型时，将 `mvt.backbone_model_id` 设为完整的 SmolVLM2 模型目录。 [OHT 模型环境依赖](../../finetune/OHT/requirements-model.txt)
 
 <a id="smolvlm2-object-heatmap-pretraining"></a>
 
 ### RoboPoint object heatmap 预训练
 
-从 LeRobot 权重启动，使用 RoboPoint 的物体框中心生成目标热图。多物体标注沿用原 BridgeVLA 的热图合并方法。
+使用 SmolVLM2 权重初始化主干。RoboPoint 的物体框中心用于生成目标热图，多物体标注沿用 BridgeVLA 的热图合并方法。
 这一阶段训练主干的可训练层和 224×224 热图头，沿用 OHT YAML 的冻结与梯度检查点设置。
 从发布的数据目录准备 `detection_data.json`，解压 `coco.tar.gz`，并将 `--image-folder` 指向 JSON 中相对图片路径的根目录。
 [BridgeVLA 预训练数据](https://huggingface.co/datasets/LPY/BridgeVLA/tree/main/pretrain_data)
@@ -575,17 +561,17 @@ mvt:
 
 ```bash
 GPUS_PER_NODE=1 bash finetune/OHT/train_smolvlm2_pipeline.sh \
-  /path/to/robopoint /path/to/replay-source-v4 exp/smolvla-robopoint
+  /path/to/robopoint /path/to/replay-source-v4 exp/smolvlm2-robopoint
 ```
 
-两阶段默认读取 `oht_chunk_v4_smolvlm2_500m.yaml`。如果本地 `smolvla_base_org` 路径配置在另一份 YAML 中，
+两阶段默认读取 `oht_chunk_v4_smolvlm2_500m.yaml`。如果本地 SmolVLM2 的路径配置在另一份 YAML 中，
 在命令前加 `OHT_CONFIG=/path/to/oht-smolvlm2.yaml`。`GPUS_PER_NODE` 控制两阶段的 GPU 数，
 `OHT_PRETRAIN_BATCH_SIZE` 和 `OHT_PRETRAIN_EPOCHS` 分别控制预训练的每卡 batch size 和轮数。
 需要传入 OHT 选项时，在末尾加 `--` 后追加，例如 `-- --log-backend none`。
 
-预训练产物在 `exp/smolvla-robopoint/pretrain/`，微调的时间戳运行目录位于 `exp/smolvla-robopoint/oht/` 下。
+预训练产物在 `exp/smolvlm2-robopoint/pretrain/`，微调的时间戳运行目录位于 `exp/smolvlm2-robopoint/oht/` 下。
 重跑同一命令会复用已完成的热图 checkpoint。预训练中断时，设置
-`OHT_PRETRAIN_RESUME=exp/smolvla-robopoint/pretrain/checkpoint-N` 后重跑。
+`OHT_PRETRAIN_RESUME=exp/smolvlm2-robopoint/pretrain/checkpoint-N` 后重跑。
 需要重新预训练时，为这轮实验指定新的输出目录。
 
 #### 分阶段运行
@@ -595,7 +581,7 @@ GPUS_PER_NODE=1 bash finetune/OHT/train_smolvlm2_pipeline.sh \
 ```bash
 CONFIG=finetune/OHT/configs/oht_chunk_v4_smolvlm2_500m.yaml
 ROBOPOINT=/path/to/robopoint
-PRETRAIN=exp/pretrain/smolvla-robopoint
+PRETRAIN=exp/pretrain/smolvlm2-robopoint
 
 tar -xzf "$ROBOPOINT/coco.tar.gz" -C "$ROBOPOINT"
 torchrun --standalone --nproc-per-node=1 -m pretrain.pretrain_smolvlm2 \

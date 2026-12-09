@@ -30,7 +30,29 @@ torchrun --standalone --nnodes=1 --nproc_per_node=1 pretrain.py \
 
 Adjust `--nproc_per_node` to the intended single-node GPU count; use one process for visualization/testing. In `pretrain_config.yaml`, set `output_dir` for training and `checkpoint_dir` / `test_save_path` for checkpoint testing. Paths passed after `cd pretrain` are relative to that directory unless absolute. The legacy `pretrain.sh` contains literal GPU/node/port placeholders and its own `cd pretrain`; adapt it before running it from the repository root.
 
-For the LeRobot-backed lightweight OHT presets, use the SmolVLM2 entry point with the same RoboPoint data and OHT YAML. [SmolVLM2 object heatmap pretraining](../oht/training.md#smolvlm2-object-heatmap-pretraining)
+For the lightweight OHT presets, use the SmolVLM2 entry point with the same RoboPoint data and OHT YAML. [SmolVLM2 object heatmap pretraining](../oht/training.md#smolvlm2-object-heatmap-pretraining)
+
+<a id="smolvlm2-backbone"></a>
+
+### SmolVLM2 模型目录
+
+RLBench 和 OHT 的轻量配置默认从 `HuggingFaceTB/SmolVLM2-500M-Video-Instruct` 加载权重、processor 和 tokenizer。训练机可以将所需文件下载到同一个目录。 [官方模型文件](https://huggingface.co/HuggingFaceTB/SmolVLM2-500M-Video-Instruct/tree/main)
+
+```bash
+hf download HuggingFaceTB/SmolVLM2-500M-Video-Instruct \
+  model.safetensors config.json preprocessor_config.json processor_config.json \
+  tokenizer_config.json tokenizer.json special_tokens_map.json chat_template.json \
+  --local-dir /data/models/SmolVLM2-500M-Video-Instruct
+```
+
+使用本地目录时，在训练 YAML 已有的 `mvt` 小节设置模型路径。
+
+```yaml
+mvt:
+  backbone_model_id: "/data/models/SmolVLM2-500M-Video-Instruct"
+```
+
+切换模型来源后，为新实验选择新的输出目录。恢复已有 checkpoint 时，使用该实验保存的模型配置。
 
 ## RLBench Fine-tuning
 
@@ -48,16 +70,10 @@ Prepare the dataset using [PerAct data generation](https://github.com/peract/per
 GPUS_PER_NODE=1 bash finetune/RLBench/train_smolvlm2_pipeline.sh \
   LPY/BridgeVLA/pretrain_data \
   LPY/BridgeVLA_RLBench_TRAIN_Buffer \
-  exp/rlbench-smolvla-robopoint
+  exp/rlbench-smolvlm2-robopoint
 ```
 
-两阶段共用一份实验 YAML。使用本地模型时，在这份文件的 `mvt` 小节设置 `backbone_model_id`，并可用 `backbone_assets_id` 指定本地配置、processor 和 tokenizer。 [RLBench 单文件配置](../../finetune/RLBench/configs/rlbench_smolvlm2_500m.yaml)
-
-```yaml
-mvt:
-  backbone_model_id: "/data/models/lerobot/smolvla_base_org"
-  backbone_assets_id: "/data/models/HuggingFaceTB/SmolVLM2-500M-Video-Instruct"
-```
+两阶段共用一份实验 YAML，本地模型目录由 `mvt.backbone_model_id` 指定。 [RLBench 单文件配置](../../finetune/RLBench/configs/rlbench_smolvlm2_500m.yaml) · [模型下载](#smolvlm2-backbone)
 
 使用自定义单文件时，在启动命令前设 `RLBENCH_EXP_CONFIG=/path/to/rlbench.yaml`。已有双文件配置也可以通过 `RLBENCH_MVT_CONFIG` 指定模型 YAML。
 训练会随 checkpoint 保存解析后的 `exp_cfg.yaml` 和 `mvt_cfg.yaml`，供评估直接加载。

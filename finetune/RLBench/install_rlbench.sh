@@ -22,7 +22,7 @@ cd  /PATH_TO_BRIDGEVLA/finetune
 pip install -e .
 pip3 install -U xformers --index-url https://download.pytorch.org/whl/cu121 #
 pip install torchaudio==2.5.1 torchvision==0.20.1
-pip install 'accelerate>=0.26.0'
+pip install 'accelerate==1.6.0' 'num2words>=0.5.14'
 pip3 install transformers==4.51.3
 pip install git+https://github.com/openai/CLIP.git
 sudo apt-get update

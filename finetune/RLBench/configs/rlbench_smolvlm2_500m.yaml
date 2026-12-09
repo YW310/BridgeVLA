@@ -38,7 +38,6 @@ mvt:
   wpt_img_aug: 0.0
   img_aug_2: 0.05
   backbone_type: smolvlm2
-  backbone_model_id: lerobot/smolvla_base  # A local smolvla_base_org directory also works.
-  backbone_assets_id: ''  # Optional local SmolVLM2 config and processor directory.
+  backbone_model_id: HuggingFaceTB/SmolVLM2-500M-Video-Instruct
   backbone_num_layers: 16
   final_dim: 960

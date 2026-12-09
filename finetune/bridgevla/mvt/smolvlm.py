@@ -48,9 +48,26 @@ def configure_processor(processor, model):
         raise ValueError('SmolVLM processor/model image token IDs differ')
 
 
+def _load_smolvlm_processor(source, **options):
+    from transformers import SmolVLMProcessor
+    from transformers.utils import is_num2words_available
+
+    if not is_num2words_available():
+        raise ImportError('SmolVLM2 preprocessing requires num2words. Install it with '
+                          'python -m pip install "num2words>=0.5.14"')
+    try:
+        processor = SmolVLMProcessor.from_pretrained(source, **options)
+    except (OSError, ValueError) as error:
+        raise ValueError(f'Cannot load SmolVLM2 processor assets from {source!r}. Use a snapshot with '
+                         'the image processor configuration, tokenizer, and chat template.') from error
+    if not processor.chat_template:
+        raise ValueError(f'Missing SmolVLM2 chat template in {source!r}. Use a complete snapshot.')
+    return processor
+
+
 def _load_smolvla_backbone(model_id, policy_config, num_layers, options, assets_id):
     from safetensors import safe_open
-    from transformers import AutoConfig, AutoProcessor, SmolVLMForConditionalGeneration
+    from transformers import AutoConfig, SmolVLMForConditionalGeneration
     from transformers.utils import SAFE_WEIGHTS_NAME, cached_file
 
     assets_id = assets_id or policy_config.get('vlm_model_name')
@@ -73,6 +90,7 @@ def _load_smolvla_backbone(model_id, policy_config, num_layers, options, assets_
         raise ValueError(f'backbone_num_layers must be between 0 and {available_layers} for this SmolVLA checkpoint')
     config.text_config.num_hidden_layers = num_layers or available_layers
 
+    processor = _load_smolvlm_processor(assets_id, **asset_options)
     weights_path = cached_file(model_id, SAFE_WEIGHTS_NAME, _commit_hash=policy_config.get('_commit_hash'))
     with safe_open(weights_path, framework='pt', device='cpu') as weights:
         state = {}
@@ -95,12 +113,11 @@ def _load_smolvla_backbone(model_id, policy_config, num_layers, options, assets_
     errors = {name: items[:4] for name, items in report.items() if items}
     if errors:
         raise ValueError(f'Incompatible SmolVLA backbone weights: {errors}')
-    processor = AutoProcessor.from_pretrained(assets_id, **asset_options)
     return model, processor
 
 
 def load_smolvlm(model_id, num_layers, renderer_device, flash_attention_2=False, assets_id=''):
-    from transformers import AutoProcessor, PretrainedConfig, SmolVLMForConditionalGeneration
+    from transformers import PretrainedConfig, SmolVLMForConditionalGeneration
     options = dict(torch_dtype=torch.bfloat16)
     if flash_attention_2:
         device = torch.device(renderer_device)
@@ -113,9 +130,9 @@ def load_smolvlm(model_id, num_layers, renderer_device, flash_attention_2=False,
     elif source_config.get('model_type') == 'smolvlm':
         if assets_id:
             raise ValueError('backbone_assets_id requires a LeRobot SmolVLA checkpoint')
+        processor = _load_smolvlm_processor(model_id)
         model = SmolVLMForConditionalGeneration.from_pretrained(model_id, **options)
         truncate_text_layers(model, num_layers)
-        processor = AutoProcessor.from_pretrained(model_id)
     else:
         raise ValueError('Select a Transformers SmolVLM2 model or a LeRobot SmolVLA checkpoint')
     model.config.use_cache = False

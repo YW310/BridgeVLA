@@ -9,7 +9,7 @@ gpu_paligemma_preprocessing: false
 gradient_checkpointing: true
 mvt:
   backbone_type: smolvlm2
-  backbone_model_id: lerobot/smolvla_base  # Also accepts a local SmolVLA policy directory.
+  backbone_model_id: HuggingFaceTB/SmolVLM2-500M-Video-Instruct
   backbone_num_layers: 16
   img_patch_size: 28
   final_dim: 960
