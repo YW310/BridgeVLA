@@ -23,7 +23,7 @@ def actions_for(positions, rotations=None):
 
 
 def test_twists_use_future_target_motion_and_world_rotation_with_quaternion_sign_invariance():
-    r = Rotation.from_euler('z', [0, .1, .2]) * Rotation.from_euler('x', .7)
+    r = Rotation.from_euler('z', [[0], [.1], [.2]]) * Rotation.from_euler('x', .7)
     actions = actions_for([[0, 0, 0], [.01, 0, 0], [.02, 0, 0]], r)
     twists, clipped = chunk_target_twists(actions, .1)
     np.testing.assert_allclose(twists, np.tile([.1, 0, 0, 0, 0, 1.], (3, 1)), atol=1e-12)
@@ -34,7 +34,7 @@ def test_twists_use_future_target_motion_and_world_rotation_with_quaternion_sign
 
 
 def test_speed_caps_preserve_direction_and_zero_references():
-    actions = actions_for([[0, 0, 0], [3, 4, 0]], Rotation.from_euler('z', [0, 1]))
+    actions = actions_for([[0, 0, 0], [3, 4, 0]], Rotation.from_euler('z', [[0], [1]]))
     twists, clipped = chunk_target_twists(actions, .1, max_linear=.5, max_angular=2.)
     np.testing.assert_allclose(twists, np.tile([.3, .4, 0, 0, 0, 2.], (2, 1)))
     assert clipped.all()

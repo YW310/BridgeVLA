@@ -101,16 +101,20 @@ class MVT(nn.Module):
             backbone_type=backbone_type, backbone_model_id=backbone_model_id,
             backbone_num_layers=backbone_num_layers, backbone_assets_id=backbone_assets_id))
         self.backbone_type = backbone_type
+        saved_heatmap_spec = None
         if backbone_type == 'smolvlm2':
+            from .heatmap_pretrain import heatmap_spec, load_heatmap_checkpoint, read_heatmap_spec
+            from .smolvlm import load_smolvlm
             if load_pretrain or pretrain_path:
-                raise ValueError('SmolVLM2 cannot load PaliGemma heatmap pretraining; start from its HF weights')
-            from .smolvlm import load_smolvlm, spatial_shape
+                if not pretrain_path:
+                    raise ValueError('SmolVLM2 heatmap pretraining requires a checkpoint directory')
+                saved_heatmap_spec = read_heatmap_spec(pretrain_path, self.backbone_settings)
             self.model, self.processor = load_smolvlm(
                 self.backbone_settings['model_id'], backbone_num_layers, renderer_device,
                 flash_attention_2, backbone_assets_id)
-            self.vlm_dim, self.num_pat_img = spatial_shape(self.model)
-            if img_size % self.num_pat_img or img_patch_size != img_size // self.num_pat_img:
-                raise ValueError('SmolVLM2 img_patch_size must equal rendered img_size / native token grid side')
+            smol_heatmap_spec = heatmap_spec(self.backbone_settings, self.model, img_size, img_patch_size)
+            self.vlm_dim = smol_heatmap_spec['vlm_dim']
+            self.num_pat_img = smol_heatmap_spec['grid_size']
 
         if self.cvx_up:
             assert not self.inp_pre_con, (
@@ -156,6 +160,8 @@ class MVT(nn.Module):
             out_dim=1,
             up_ratio=self.img_patch_size,
         )
+        if saved_heatmap_spec is not None:
+            load_heatmap_checkpoint(pretrain_path, saved_heatmap_spec, smol_heatmap_spec, self.model, self.up0)
 
         if not self.no_feat:
             feat_fc_dim = 0

@@ -545,19 +545,8 @@ RGB 扰动在转为 8 位图像前裁剪到 `[0, 1]`，以避免越界值回绕�
 与 PaliGemma 的注意力方式不同。
 启用 gradient checkpointing 时，V4 joint 的预测分支保持评估模式，并在反向传播时重算编码。
 
-安装 [OHT 模型环境依赖](../../finetune/OHT/requirements-model.txt)，包括新增的 `num2words`。
-运行以下 Linux/Bash 示例前，设置已有 V4 replay 路径：
-
-```bash
-REPLAY=/path/to/replay-source-v4
-GPUS_PER_NODE=1 bash finetune/OHT/train_8x40.sh \
-  --config finetune/OHT/configs/oht_chunk_v4_smolvlm2_500m.yaml \
-  --replay "$REPLAY" \
-  --log-dir exp/OHT --exp-id oht-smolvlm2-500m-s0
-```
-
-**首次训练不传 `--pretrain-path`、PaliGemma 的 `--init-checkpoint` 或 `--resume`。**
-热图头、动作头和 chunk decoder 从新训练。训练机上已有 `smolvla_base_org` 时，将以下字段合并到现有 `mvt`。
+安装 OHT 模型环境依赖。训练机上已有 `smolvla_base_org` 时，将以下字段合并到现有 `mvt`。
+[OHT 模型环境依赖](../../finetune/OHT/requirements-model.txt)
 
 ```yaml
 mvt:
@@ -568,6 +557,42 @@ mvt:
 `backbone_model_id` 指向含 `config.json` 和 `model.safetensors` 的 SmolVLA 目录。
 `backbone_assets_id` 是可选的 SmolVLM2 配置、图像 processor 和 tokenizer 目录。若这些文件已在 Hugging Face 缓存，
 可省略该字段。也可以直接使用原始 SmolVLM2，把它的目录或 ID 填入 `backbone_model_id`，省略 `backbone_assets_id`。
+
+<a id="smolvlm2-object-heatmap-pretraining"></a>
+
+### RoboPoint object heatmap 预训练
+
+从 LeRobot 权重启动，使用 RoboPoint 的物体框中心生成目标热图。多物体标注沿用原 BridgeVLA 的热图合并方法。
+这一阶段训练主干的可训练层和 224×224 热图头，沿用 OHT YAML 的冻结与梯度检查点设置。
+从发布的数据目录准备 `detection_data.json`，解压 `coco.tar.gz`，并将 `--image-folder` 指向 JSON 中相对图片路径的根目录。
+[BridgeVLA 预训练数据](https://huggingface.co/datasets/LPY/BridgeVLA/tree/main/pretrain_data)
+
+在训练机的仓库根目录运行。`--batch-size` 是每张 GPU 的 batch size，可按显存调整。
+
+```bash
+CONFIG=finetune/OHT/configs/oht_chunk_v4_smolvlm2_500m.yaml
+ROBOPOINT=/path/to/robopoint
+PRETRAIN=exp/pretrain/smolvla-robopoint
+
+tar -xzf "$ROBOPOINT/coco.tar.gz" -C "$ROBOPOINT"
+torchrun --standalone --nproc-per-node=1 -m pretrain.pretrain_smolvlm2 \
+  --config "$CONFIG" \
+  --json-detection-path "$ROBOPOINT/detection_data.json" \
+  --image-folder "$ROBOPOINT" \
+  --output "$PRETRAIN" --batch-size 4
+```
+
+训练完成后，`$PRETRAIN` 包含 `model.safetensors` 和 `heatmap_pretrain.json`。
+中途恢复预训练时沿用原命令的训练设置，并传入 `--resume "$PRETRAIN/checkpoint-N"`。
+OHT 初始化使用同一份 YAML，并通过 `--pretrain-path` 读取预训练目录。动作头和 chunk decoder 在 OHT 阶段开始训练。
+
+```bash
+REPLAY=/path/to/replay-source-v4
+GPUS_PER_NODE=1 bash finetune/OHT/train_8x40.sh \
+  --config "$CONFIG" --replay "$REPLAY" \
+  --pretrain-path "$PRETRAIN" \
+  --log-dir exp/OHT --exp-id oht-smolvlm2-500m-heatmap-s0
+```
 
 模型类型、模型来源、可选的配置来源和层数写入 checkpoint。恢复旧实验时沿用该实验的 `mvt` 设置，
 例如原来使用 `HuggingFaceTB/SmolVLM2-500M-Video-Instruct`，就继续使用原 ID 或保存时的原路径。部署入口按保存的配置重建主干。

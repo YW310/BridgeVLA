@@ -18,18 +18,15 @@ import torch
 import argparse
 from PIL import Image
 from dataclasses import dataclass
-from torch.utils.data import Dataset
 from transformers import Trainer
 from transformers import TrainingArguments
 from transformers import AutoProcessor, PaliGemmaForConditionalGeneration
 from torch import nn
 import torch.nn as nn
 from bridgevla.mvt.raft_utils import ConvexUpSample
-import bridgevla.mvt.utils as mvt_utils
 from einops import rearrange
 import json
 import os
-from tqdm import tqdm  
 from PIL import Image, ImageDraw
 import datetime
 from safetensors import safe_open
@@ -46,44 +43,10 @@ import os
 import yaml  
 
 
-def masked_softmax(heatmap: torch.Tensor, eps: float = 1e-8) -> torch.Tensor:
-    """
-    Perform independent softmax calculation on non-zero regions of each sample.
-    
-    Args:
-        heatmap : Tensor - A floating-point tensor with shape (bs, H, W).
-        eps     : float - Numerical stability coefficient (default 1e-8).
-    
-    Returns:
-        soft_heatmap : Tensor - Processed heatmap where the sum of non-zero regions is 1.
-    """
-
-    mask = (heatmap != 0).float()
-    
-    stable_input = heatmap * mask 
-
-    exp_vals = torch.exp(stable_input) * mask
-    
-    sum_exp = exp_vals.sum(dim=(1, 2), keepdim=True)  # 
-    
-    soft_heatmap = exp_vals / (sum_exp + eps)
-    
-    return soft_heatmap
-
-
-
-
-def is_list_string(s):
-    s = s.strip()
-    if not (s.startswith('[') and s.endswith(']') and len(s) >= 2):
-        return False
-    
-    try:
-        parsed = ast.literal_eval(s)
-        return isinstance(parsed, list)
-    except (SyntaxError, ValueError):
-        return False
-
+if __package__:
+    from .robopoint import RoboPointDataset, convert_xyxy_to_cxcywh, object_heatmap_target
+else:
+    from robopoint import RoboPointDataset, convert_xyxy_to_cxcywh, object_heatmap_target
 
 
 def visualize_points_and_heatmap(image, points, heatmap, save_path,point_radius=3):
@@ -125,47 +88,6 @@ def visualize_points_and_heatmap(image, points, heatmap, save_path,point_radius=
     
     plt.savefig(save_path)
 
-
-
-def convert_xyxy_to_cxcywh(bbox):
-    """
-    Convert (x1, y1, x2, y2) to (cx, cy, w, h).
-    
-    Args:
-        bbox (list/tuple): Normalized bounding box coordinates [x1, y1, x2, y2].
-    
-    Returns:
-        tuple: (cx, cy, w, h) in normalized representation.
-    """
-    x1, y1, x2, y2 = bbox
-    cx = (x1 + x2) / 2
-    cy = (y1 + y2) / 2
-    w = x2 - x1
-    h = y2 - y1
-    return (cx, cy, w, h)
-
-
-
-
-def masked_mean(tensor):
-    """
-    Perform position-wise weighted average on a tensor of shape (bs, W, H).
-    The weight of each position is the number of non-zero elements at that position.
-    The input value range should be in [0, 1].
-    """
-    # Calculate the mask of non-zero elements
-    mask = (tensor != 0).float()
-    
-    # Calculate the number of non-zero elements at each position (denominator)
-    count = mask.sum(dim=0, keepdim=True)
-    
-    # Prevent division by zero: Set positions with zero denominator to 1
-    count = torch.where(count == 0, torch.ones_like(count), count)
-    
-    # Calculate the weighted average
-    summed = tensor.sum(dim=0, keepdim=True) / count
-
-    return summed
 
 
 def visualize_bboxes_and_heatmap(image, bboxes_norm, heatmap_tensor, save_path,
@@ -221,77 +143,6 @@ def visualize_bboxes_and_heatmap(image, bboxes_norm, heatmap_tensor, save_path,
     
     plt.savefig(save_path)
 
-
-
-class RoboPointDataset(Dataset):
-    """Dataset for supervised fine-tuning."""
-
-    def __init__(self,image_folder,json_detection_path,res):
-        self.samples=[]
-        self.image_folder=image_folder
-        self.res=res # Here, res refers to the result after processor processing
-        if json_detection_path is not None:
-            self.list_data_detection = json.load(open(json_detection_path, "r"))
-            self.samples_detection=self.initial_samples_detection(self.list_data_detection)
-            self.samples.extend(self.samples_detection)
-
-    def __len__(self):
-        return len(self.samples)
-    
-
-    def initial_samples_detection(self, list_data_dict):
-        '''
-        process the detection samples in the RoboPoint Dataset
-        '''
-        samples = []
-        for source_data in tqdm(list_data_dict):
-            length_conversations=len(source_data["conversations"])
-            assert length_conversations % 2 ==0 
-            for i in range(1,length_conversations,2):
-                if is_list_string(source_data["conversations"][i]["value"]):
-                    matched_string1 ="<image>\nPlease provide the bounding box coordinate of the region this sentence describes: "
-                    matched_string1_ ="Please provide the bounding box coordinate of the region this sentence describes: "
-                    matched_string2 =" Format the result as a list of tuples, i.e. [(x1, y1, w1, h1), (x2, y2, w2, h2), ...], where x and y are the normalized pixel locations of the object centers, and w and h are the normalized object widths and heights. All values of x, y, w, and h should be between 0 and 1."
-                    text = source_data["conversations"][i-1]["value"]
-                    if matched_string1 in text or matched_string1_ in text:
-                        text=text.replace(matched_string1,"")
-                        text=text.replace(matched_string1_,"")
-                        sample={}
-                        sample["text"]=text
-                        sample["image_path"]=os.path.join(self.image_folder,source_data["image"])
-                        sample["raw_label"]=source_data["conversations"][i]["value"]
-                        sample["flag"]="detection_1"
-                        samples.append(sample)  
-                    elif matched_string2 in text:
-                        text=text.replace(matched_string2,"")
-                        sample={}
-                        sample["text"]=text
-                        sample["image_path"]=os.path.join(self.image_folder,source_data["image"])
-                        sample["raw_label"]=source_data["conversations"][i]["value"]
-                        sample["flag"]="detection_2"
-                        samples.append(sample)                                                     
-                    else:
-                        assert False
-
-                else:
-                    continue
-
-        return samples
-
-    
-    def __getitem__(self, idx):
-        sample = self.samples[idx]
-        text = sample["text"].replace("<image>\n","")
-        image_path = sample["image_path"]
-        raw_label = sample["raw_label"]
-        flag=sample["flag"]
-        image = Image.open(image_path).convert("RGB")
-        data_dict={}
-        data_dict["text"]=text
-        data_dict["image"]=image
-        data_dict["raw_label"]=raw_label
-        data_dict["flag"]=flag
-        return data_dict
 
 
 @dataclass
@@ -386,40 +237,9 @@ class RoboPoint_Paligemma(PaliGemmaForConditionalGeneration):
         q_trans=trans.view(bs,num_img,h*w).transpose(1,2)# bs,50176,num_img
 
         # get action_trans
-        action_trans=[]
-        for i in range(bs):
-            flag_now=flag[i]
-            raw_label_now=raw_label[i]
-            if flag_now=="detection_1":
-                answer_points=ast.literal_eval(raw_label_now)
-                assert type(answer_points[0]) is float and len(answer_points)==4
-                bbox=convert_xyxy_to_cxcywh(answer_points)
-                label=torch.tensor([[bbox[0],bbox[1]]])
-                action_trans_now = mvt_utils.generate_hm_from_pt(
-                label.reshape(-1, 2) * h,
-                (w, h),
-                sigma=2, # hardcode
-                thres_sigma_times=3,  # hardcode
-                )
-                action_trans.append(action_trans_now)                       
-            elif flag_now=="detection_2":
-                answer_points=ast.literal_eval(raw_label_now)
-                assert type(answer_points[0]) is tuple and len(answer_points[0])==4
-                labels=torch.tensor([ [answer_point[0],answer_point[1]] for answer_point in answer_points ])
-                action_trans_all = mvt_utils.generate_hm_from_pt(
-                                        labels.reshape(-1, 2)*h,
-                                        (w, h),
-                                        sigma=2, # hardcode
-                                        thres_sigma_times=3,  # hardcode
-                                        )    
-                # fuse the action_trans
-                action_trans_now=masked_mean(action_trans_all)
-                action_trans_now=masked_softmax(action_trans_now)
-                action_trans.append(action_trans_now)
-            else:
-                assert False
-
-        action_trans=torch.stack(action_trans)
+        action_trans = torch.stack([
+            object_heatmap_target(label, kind, h) for label, kind in zip(raw_label, flag)
+        ])
         action_trans = action_trans.view(bs,num_img, h * w).transpose(1, 2).clone().to(q_trans.device)
         trans_loss = self._cross_entropy_loss(q_trans, action_trans).mean()
 
@@ -474,40 +294,9 @@ class RoboPoint_Paligemma(PaliGemmaForConditionalGeneration):
         assert h==w
         q_trans=trans.view(bs,num_img,h*w).transpose(1,2)# bs,50176,num_img
         # get action_trans
-        action_trans=[]
-        for i in range(bs):
-            flag_now=flag[i]
-            raw_label_now=raw_label[i]
-            if flag_now=="detection_1":
-                answer_points=ast.literal_eval(raw_label_now)
-                assert type(answer_points[0]) is float and len(answer_points)==4
-                bbox=convert_xyxy_to_cxcywh(answer_points)
-                label=torch.tensor([[bbox[0],bbox[1]]])
-                action_trans_now = mvt_utils.generate_hm_from_pt(
-                label.reshape(-1, 2) * h,
-                (w, h),
-                sigma=2, # hardcode
-                thres_sigma_times=3,  # hardcode
-                )  
-                action_trans.append(action_trans_now)                       
-            elif flag_now=="detection_2":
-                answer_points=ast.literal_eval(raw_label_now)
-                assert type(answer_points[0]) is tuple and len(answer_points[0])==4
-                labels=torch.tensor([ [answer_point[0],answer_point[1]] for answer_point in answer_points ])
-                action_trans_all = mvt_utils.generate_hm_from_pt(
-                                        labels.reshape(-1, 2)*h,
-                                        (w, h),
-                                        sigma=2, # hardcode
-                                        thres_sigma_times=3,  # hardcode
-                                        ) 
-                # fuse the action_trans
-                action_trans_now=masked_mean(action_trans_all)
-                action_trans_now=masked_softmax(action_trans_now)
-                action_trans.append(action_trans_now)
-            else:
-                assert False
-
-        action_trans=torch.stack(action_trans)
+        action_trans = torch.stack([
+            object_heatmap_target(label, kind, h) for label, kind in zip(raw_label, flag)
+        ])
         action_trans = action_trans.view(bs,num_img, h * w).transpose(1, 2).clone().to(q_trans.device)
         trans_loss = self._cross_entropy_loss(q_trans, action_trans).mean()
 
@@ -693,38 +482,13 @@ if __name__=="__main__":
             flag=data["flag"]
             print("Image Size:",image.size)
             print("Text:",text)
-            if flag=="detection_1":
-                answer_points=ast.literal_eval(raw_label)
-                assert type(answer_points[0]) is float and len(answer_points)==4
-                bbox=convert_xyxy_to_cxcywh(answer_points)
-                label=torch.tensor([[bbox[0],bbox[1]]])
-                action_trans_now = mvt_utils.generate_hm_from_pt(
-                label.reshape(-1, 2) * 224 , # hardcode
-                (224,224),
-                sigma=2, # hardcode
-                thres_sigma_times=3,  # hardcode
-                )  # check it carefully   
-                visualize_bboxes_and_heatmap(image, [bbox], action_trans_now, save_path,
-                                            bbox_colors=['red', 'lime', 'cyan', 'yellow'],
-                                            bbox_width=2)
-            elif flag=="detection_2":
-                answer_points=ast.literal_eval(raw_label)
-                assert type(answer_points[0]) is tuple and len(answer_points[0])==4
-                labels=torch.tensor([ [answer_point[0],answer_point[1]] for answer_point in answer_points ])
-                action_trans_all = mvt_utils.generate_hm_from_pt(
-                                        labels.reshape(-1, 2)*224,
-                                        (224, 224),
-                                        sigma=2, # hardcode
-                                        thres_sigma_times=3,  # hardcode
-                                        )   
-                # fuse the action_trans
-                action_trans_now=masked_mean(action_trans_all)
-                action_trans_now=masked_softmax(action_trans_now)
-                visualize_bboxes_and_heatmap(image, answer_points, action_trans_now, save_path,
-                                            bbox_colors=['red', 'lime', 'cyan', 'yellow'],
-                                            bbox_width=2)            
-            else:
-                assert False
+            boxes = ast.literal_eval(raw_label)
+            if flag == 'detection_1':
+                boxes = [convert_xyxy_to_cxcywh(boxes)]
+            target = object_heatmap_target(raw_label, flag, 224)
+            visualize_bboxes_and_heatmap(image, boxes, target, save_path,
+                                        bbox_colors=['red', 'lime', 'cyan', 'yellow'],
+                                        bbox_width=2)
 
     elif branches==2:
 

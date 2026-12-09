@@ -1,6 +1,8 @@
 import unittest
 from pathlib import Path
 
+from finetune.bridgevla.config import get_cfg_defaults
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -67,30 +69,30 @@ class RLBenchReducedModeIsolationTest(unittest.TestCase):
             'model_kwargs["device_map"] = {"": str(flash_device)}', source
         )
 
-    def test_8x40_profiles_use_gemma_prefix_freezing_and_layerwise_lr(self):
-        defaults = (ROOT / 'finetune/bridgevla/config.py').read_text()
-        self.assertIn('_C.freeze_gemma_prefix_layers = 0', defaults)
-        self.assertIn('_C.freeze_multimodal_projector = False', defaults)
-        self.assertIn('_C.peract.gemma_lr = 0.0', defaults)
-        self.assertIn('_C.peract.gemma_layer_lr_decay = 1.0', defaults)
+    def test_8x40_profiles_freeze_gemma_prefix_and_projector(self):
+        defaults = get_cfg_defaults()
+        self.assertEqual(defaults.freeze_gemma_prefix_layers, 0)
+        self.assertFalse(defaults.freeze_multimodal_projector)
         for name in ('rlbench_trend_8x40.yaml', 'rlbench_full_8x40.yaml'):
-            profile = (ROOT / 'finetune/RLBench/configs' / name).read_text()
-            self.assertIn('gradient_checkpointing: False', profile)
-            self.assertIn('freeze_gemma_prefix_layers: 9', profile)
-            self.assertIn('freeze_multimodal_projector: False', profile)
-            self.assertIn('gemma_lr: 2e-5', profile)
-            self.assertIn('gemma_layer_lr_decay: 0.9', profile)
+            with self.subTest(profile=name):
+                profile = get_cfg_defaults()
+                profile.merge_from_file(str(ROOT / 'finetune/RLBench/configs' / name))
+                self.assertFalse(profile.gradient_checkpointing)
+                self.assertEqual(profile.freeze_gemma_prefix_layers, 6)
+                self.assertTrue(profile.freeze_multimodal_projector)
+                self.assertEqual(profile.peract.gemma_lr, defaults.peract.gemma_lr)
+                self.assertEqual(profile.peract.gemma_layer_lr_decay, defaults.peract.gemma_layer_lr_decay)
 
-    def test_oracle_replay_root_is_an_explicit_training_argument(self):
+    def test_object_replay_root_is_an_explicit_training_argument(self):
         source = (ROOT / 'finetune/RLBench/train.py').read_text()
         self.assertIn(
             '--train_replay_storage_dir', source
         )
         self.assertIn(
-            'exp_cfg.use_oracle_objects '
-            'and not cmd_args.train_replay_storage_dir',
+            'exp_cfg.use_oracle_objects or exp_cfg.use_predicted_objects',
             source,
         )
+        self.assertIn('if uses_object_replay and not cmd_args.train_replay_storage_dir:', source)
         self.assertIn(
             'cmd_args.train_replay_storage_dir or '
             'TRAIN_REPLAY_STORAGE_DIR',

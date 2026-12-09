@@ -4076,6 +4076,7 @@ torchrun --standalone --nnodes=1 --nproc_per_node=1 pretrain.py \
     --image_folder /absolute/path/to/images
 </code></pre>
 <p>Adjust <code>--nproc_per_node</code> to the intended single-node GPU count; use one process for visualization/testing. In <code>pretrain_config.yaml</code>, set <code>output_dir</code> for training and <code>checkpoint_dir</code> / <code>test_save_path</code> for checkpoint testing. Paths passed after <code>cd pretrain</code> are relative to that directory unless absolute. The legacy <code>pretrain.sh</code> contains literal GPU/node/port placeholders and its own <code>cd pretrain</code>; adapt it before running it from the repository root.</p>
+<p>For the LeRobot-backed lightweight OHT presets, use the SmolVLM2 entry point with the same RoboPoint data and OHT YAML. <a href="#doc-docs-oht-training--smolvlm2-object-heatmap-pretraining">SmolVLM2 object heatmap pretraining</a></p>
 <h4 id="doc-docs-guides-training--rlbench-fine-tuning">RLBench Fine-tuning</h4>
 <p>Prepare the dataset using <a href="https://github.com/peract/peract?tab=readme-ov-file#data-generation">PerAct data generation</a>, or download the <a href="https://huggingface.co/datasets/LPY/BridgeVLA_RLBench_TRAIN_DATA/tree/main">raw demonstrations</a> / <a href="https://huggingface.co/datasets/LPY/BridgeVLA_RLBench_TRAIN_BUFFER/tree/main">prebuilt replay</a>. The standard training entry can convert raw data when replay is missing; for distributed runs, prepare it first with the <a href="#doc-docs-guides-replay">standalone replay generator</a>.</p>
 <p>Run from the repository root after configuring the simulator environment in <a href="#doc-docs-guides-installation">installation</a>.
@@ -4242,7 +4243,7 @@ bash train.sh --exp_cfg_path  configs/gembench_config.yaml \
               --load_pretrain \
               --pretrain_path  PATH_TO_PRETRAINED_MODEL
 </code></pre>
-</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/guides/training.md · SHA-256：ff7924c495de</p></details></article>
+</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/guides/training.md · SHA-256：20377c0619bd</p></details></article>
 <article class="book-document" id="doc-docs-guides-object-conditioning"><header><h3 id="doc-docs-guides-object-conditioning--对象条件策略配置训练与闭环评估">对象条件策略：配置、训练、评估与排错</h3><p class="doc-introduction">按 object 来源和动作特征路由选配置，训练后再核对闭环统计、对象归因与可视化。</p></header><nav class="doc-toc" aria-label="对象条件策略：配置、训练、评估与排错的章节"><ul><li><a href="#doc-docs-guides-object-conditioning--配置选择">配置选择</a></li><li><a href="#doc-docs-guides-object-conditioning--数据与角色契约">数据与角色契约</a></li><li><a href="#doc-docs-guides-object-conditioning--训练">训练</a></li><li><a href="#doc-docs-guides-object-conditioning--loss与checkpoint">Loss与Checkpoint</a></li><li><a href="#doc-docs-guides-object-conditioning--closed-loop评估">Closed-loop评估</a></li><li><a href="#doc-docs-guides-object-conditioning--测试诊断与可视化">测试诊断与可视化</a></li><li><a href="#doc-docs-guides-object-conditioning--最小验证">最小验证</a></li></ul></nav><div class="doc-body"><p><a id="doc-docs-guides-object-conditioning--o2-操作指南配置训练与闭环评估"></a></p>
 
 <p>统一名称为 <strong>Object-conditioned BridgeVLA（对象条件策略）</strong>，旧代号为 O2。下文配置文件、模式值、checkpoint 路径和命令仍保留 <code>o2</code> 标识，不需要迁移或重新训练。</p>
@@ -5765,16 +5766,8 @@ RGB 扰动在转为 8 位图像前裁剪到 <code>[0, 1]</code>，以避免越�
 指令放在图片之前，使 causal decoder 的图像特征可以读取指令；不同视角之间仍遵循 causal attention，
 与 PaliGemma 的注意力方式不同。
 启用 gradient checkpointing 时，V4 joint 的预测分支保持评估模式，并在反向传播时重算编码。</p>
-<p>安装 <a href="../finetune/OHT/requirements-model.txt">OHT 模型环境依赖</a>，包括新增的 <code>num2words</code>。
-运行以下 Linux/Bash 示例前，设置已有 V4 replay 路径：</p>
-<pre><code class="language-bash">REPLAY=/path/to/replay-source-v4
-GPUS_PER_NODE=1 bash finetune/OHT/train_8x40.sh \
-  --config finetune/OHT/configs/oht_chunk_v4_smolvlm2_500m.yaml \
-  --replay &quot;$REPLAY&quot; \
-  --log-dir exp/OHT --exp-id oht-smolvlm2-500m-s0
-</code></pre>
-<p><strong>首次训练不传 <code>--pretrain-path</code>、PaliGemma 的 <code>--init-checkpoint</code> 或 <code>--resume</code>。</strong>
-热图头、动作头和 chunk decoder 从新训练。训练机上已有 <code>smolvla_base_org</code> 时，将以下字段合并到现有 <code>mvt</code>。</p>
+<p>安装 OHT 模型环境依赖。训练机上已有 <code>smolvla_base_org</code> 时，将以下字段合并到现有 <code>mvt</code>。
+<a href="../finetune/OHT/requirements-model.txt">OHT 模型环境依赖</a></p>
 <pre><code class="language-yaml">mvt:
   backbone_model_id: &quot;/path/to/lerobot/smolvla_base_org&quot;
   backbone_assets_id: &quot;/path/to/HuggingFaceTB/SmolVLM2-500M-Video-Instruct&quot;
@@ -5782,6 +5775,33 @@ GPUS_PER_NODE=1 bash finetune/OHT/train_8x40.sh \
 <p><code>backbone_model_id</code> 指向含 <code>config.json</code> 和 <code>model.safetensors</code> 的 SmolVLA 目录。
 <code>backbone_assets_id</code> 是可选的 SmolVLM2 配置、图像 processor 和 tokenizer 目录。若这些文件已在 Hugging Face 缓存，
 可省略该字段。也可以直接使用原始 SmolVLM2，把它的目录或 ID 填入 <code>backbone_model_id</code>，省略 <code>backbone_assets_id</code>。</p>
+<p><a id="doc-docs-oht-training--smolvlm2-object-heatmap-pretraining"></a></p>
+<h5 id="doc-docs-oht-training--robopoint-object-heatmap-预训练">RoboPoint object heatmap 预训练</h5>
+<p>从 LeRobot 权重启动，使用 RoboPoint 的物体框中心生成目标热图。多物体标注沿用原 BridgeVLA 的热图合并方法。
+这一阶段训练主干的可训练层和 224×224 热图头，沿用 OHT YAML 的冻结与梯度检查点设置。
+从发布的数据目录准备 <code>detection_data.json</code>，解压 <code>coco.tar.gz</code>，并将 <code>--image-folder</code> 指向 JSON 中相对图片路径的根目录。
+<a href="https://huggingface.co/datasets/LPY/BridgeVLA/tree/main/pretrain_data">BridgeVLA 预训练数据</a></p>
+<p>在训练机的仓库根目录运行。<code>--batch-size</code> 是每张 GPU 的 batch size，可按显存调整。</p>
+<pre><code class="language-bash">CONFIG=finetune/OHT/configs/oht_chunk_v4_smolvlm2_500m.yaml
+ROBOPOINT=/path/to/robopoint
+PRETRAIN=exp/pretrain/smolvla-robopoint
+
+tar -xzf &quot;$ROBOPOINT/coco.tar.gz&quot; -C &quot;$ROBOPOINT&quot;
+torchrun --standalone --nproc-per-node=1 -m pretrain.pretrain_smolvlm2 \
+  --config &quot;$CONFIG&quot; \
+  --json-detection-path &quot;$ROBOPOINT/detection_data.json&quot; \
+  --image-folder &quot;$ROBOPOINT&quot; \
+  --output &quot;$PRETRAIN&quot; --batch-size 4
+</code></pre>
+<p>训练完成后，<code>$PRETRAIN</code> 包含 <code>model.safetensors</code> 和 <code>heatmap_pretrain.json</code>。
+中途恢复预训练时沿用原命令的训练设置，并传入 <code>--resume &quot;$PRETRAIN/checkpoint-N&quot;</code>。
+OHT 初始化使用同一份 YAML，并通过 <code>--pretrain-path</code> 读取预训练目录。动作头和 chunk decoder 在 OHT 阶段开始训练。</p>
+<pre><code class="language-bash">REPLAY=/path/to/replay-source-v4
+GPUS_PER_NODE=1 bash finetune/OHT/train_8x40.sh \
+  --config &quot;$CONFIG&quot; --replay &quot;$REPLAY&quot; \
+  --pretrain-path &quot;$PRETRAIN&quot; \
+  --log-dir exp/OHT --exp-id oht-smolvlm2-500m-heatmap-s0
+</code></pre>
 <p>模型类型、模型来源、可选的配置来源和层数写入 checkpoint。恢复旧实验时沿用该实验的 <code>mvt</code> 设置，
 例如原来使用 <code>HuggingFaceTB/SmolVLM2-500M-Video-Instruct</code>，就继续使用原 ID 或保存时的原路径。部署入口按保存的配置重建主干。</p>
 <p>已用官方 processor 验证三视角输入，并核对官方 checkpoint 的全部张量名称和形状。
@@ -6239,7 +6259,7 @@ agent:
 </code></pre>
 <p>相对继承路径按该 YAML 目录解析。向量模式必须关闭全局 transform_augmentation；action 的 hidden_dim 默认 256，translation/rotation/joint scale 默认 1，auxiliary_translation_weight 默认 1 且需大于 0。这些 scale 是训练归一化，输出还原物理单位，不是控制器 gain。adapter_only 时新动作头仍训练。</p>
 <p>checkpoint 保存完整动作配置，strict load/resume 拒绝不匹配；显式 init 可迁移骨干并在动作设置改变时重建回归头，必须重训。不能只改 EEF 配置就部署为 joint；预算/卡数/RNG 限制沿用<a href="#doc-docs-oht-training--初始化与续训">初始化与续训</a>。完整 CUDA/IsaacLab 四模式仍需现场验收。</p>
-</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/oht/training.md · SHA-256：b264ea5bb054</p></details></article>
+</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/oht/training.md · SHA-256：1d2488067a2c</p></details></article>
 </section>
 <section class="book-part" id="book-part-4"><h2>4 / 评估、部署与执行</h2><a class="text-small" href="#handbook-home">↑ 全书目录</a>
 <article class="book-document" id="doc-docs-guides-evaluation"><header><h3>Benchmark 闭环评估</h3><p class="doc-introduction">RLBench、COLOSSEUM 和 GemBench 的评估入口；对象条件策略的诊断与统计细节见对象条件策略专节。</p></header><nav class="doc-toc" aria-label="Benchmark 闭环评估的章节"><ul><li><a href="#doc-docs-guides-evaluation--rlbench">RLBench</a></li><li><a href="#doc-docs-guides-evaluation--colosseum">COLOSSEUM</a></li><li><a href="#doc-docs-guides-evaluation--gembench">GemBench</a></li></ul></nav><div class="doc-body"><blockquote>
@@ -10831,5 +10851,5 @@ integration are not enabled by this first direct-evaluator path.</p>
 })();
 </script>
 
-<script type="application/json" id="book-source-manifest">[{"source": "docs/design/role-relation-prior.md", "id": "doc-docs-design-role-relation-prior", "sha256": "39fe889916d8b44feb7c43a1283b6d8ea230262432e415795d5d3469f77e7a5a"}, {"source": "docs/guides/replay.md", "id": "doc-docs-guides-replay", "sha256": "d48a1fc97615472cd72bec9ab8d885ace93eed715da3ff3990a3a91fdfc60f47"}, {"source": "docs/guides/oracle-replay.md", "id": "doc-docs-guides-oracle-replay", "sha256": "842cafb030c3eb9a0ac8c206e6731935dea08c212d25392edb22215b9247731c"}, {"source": "docs/guides/semantic-gt.md", "id": "doc-docs-guides-semantic-gt", "sha256": "dd0d68b21a56fc7199cae4fd85fb83adc7142533e4a95900a254957871a0f5e7"}, {"source": "docs/oht/data.md", "id": "doc-docs-oht-data", "sha256": "84fb054b8290584cebdb278fd7cfb66fddc235ca3a7bfb1bf00084ab4b16ebda"}, {"source": "docs/guides/installation.md", "id": "doc-docs-guides-installation", "sha256": "91e4fd6379ef583044625a567a1ee9d1ba2884aa4fb828293e0c231d1eef1233"}, {"source": "docs/guides/training.md", "id": "doc-docs-guides-training", "sha256": "ff7924c495de69335376572772afa3362fd0610168b3fbab1890495a47c324e0"}, {"source": "docs/guides/object-conditioning.md", "id": "doc-docs-guides-object-conditioning", "sha256": "b0662e2497d598f49447a6e1c6563d4ffa3617bbb1351ee53dfb7b97d6dfaf48"}, {"source": "docs/oht/training.md", "id": "doc-docs-oht-training", "sha256": "b264ea5bb054d2b521f3d1f20e4ae0d570163d53c488d2308f5f657a8ae5b9ad"}, {"source": "docs/guides/evaluation.md", "id": "doc-docs-guides-evaluation", "sha256": "b7157a88bfbd9d61bb53c71f99a27ec41ecf1b5f4589711ea51acbc03f3077d1"}, {"source": "docs/oht/runtime.md", "id": "doc-docs-oht-runtime", "sha256": "8babb52e688555a7b562d9e26a83b15b3ba276bd65520cf1a1ed2501cafb6937"}, {"source": "docs/research/object-centric-policy-memory.md", "id": "doc-docs-research-object-centric-policy-memory", "sha256": "a9c2ebc5db0ddc90c05d9a81796573ac6e124bf50e957dc96232cc34f8197808"}, {"source": "docs/experiments/results.md", "id": "doc-docs-experiments-results", "sha256": "b8c24c690e67e406fed54fe51c2a217d23b32ca6cce3c357d92c68bf9a71ae3d"}, {"source": "docs/reference/code-map.md", "id": "doc-docs-reference-code-map", "sha256": "cb5a7846e6b73bbe0b6b27da44b3f9343c6d5ee22e62bd085c3375b2f5f6b417"}, {"source": "README.md", "id": "doc-readme", "sha256": "b5d722102fdbd9a917dbc7a920161a4f2b63a757427d55dd7b3e537a1bdc135b"}, {"source": "finetune/OHT/README.md", "id": "doc-finetune-oht-readme", "sha256": "db83ac810cdcaefdb49054563a49af84e010150ba79fe6e1c9e245eb1c697755"}, {"source": "docs/README.md", "id": "doc-docs-readme", "sha256": "a67a4c83776aaee4efaa1bd5ddbbdaf28e0b26b82f5cdac2d9fec7a2c9e2a4a0"}, {"source": "docs/design/local-geometry-refinement.md", "id": "doc-docs-design-local-geometry-refinement", "sha256": "5e1e6c47d05213cd146a365e4f360e4b2a1ae509cee968608fcaef79a8e26c4f"}, {"source": "docs/slot_guided_sam3_action_draft.md", "id": "doc-docs-slot-guided-sam3-action-draft", "sha256": "1da9f59df27eefda5eb3a9389b29170039195c70ff8d08e457d701e468691647"}, {"source": "docs/slot_guided_sam3_offline.md", "id": "doc-docs-slot-guided-sam3-offline", "sha256": "ff3025f5b881b8c7e99ac33ad5d0f29f13e8e42fee15325aabf4e96f9c1cb9d3"}, {"source": "docs/slot_guided_sam3_offline_validation.md", "id": "doc-docs-slot-guided-sam3-offline-validation", "sha256": "79784d88f3e279261669e127a3573ddb325498ae953e5743f93ff1d18f97e102"}, {"source": "docs/slot_guided_sam3_online.md", "id": "doc-docs-slot-guided-sam3-online", "sha256": "0af0325546b05e77fc3c9d8c052598809191a18fa45c733f6380f99bab777947"}, {"source": "docs/slot_guided_sam3_online_validation.md", "id": "doc-docs-slot-guided-sam3-online-validation", "sha256": "cbd93159b82222d1c98641084c9d01d8419cd8ceffafce7d6aa9ba19e3385203"}, {"source": "docs/assets/algorithm-overview.fragment.html", "sha256": "d229a285623a00a9701b1a125127772cef70658c6827b49b4224fd86ae48ecb4"}]</script><noscript>所有 Markdown 正文均可直接阅读；节点交互和动态生成的算法逐步说明需要启用 JavaScript。</noscript>
+<script type="application/json" id="book-source-manifest">[{"source": "docs/design/role-relation-prior.md", "id": "doc-docs-design-role-relation-prior", "sha256": "39fe889916d8b44feb7c43a1283b6d8ea230262432e415795d5d3469f77e7a5a"}, {"source": "docs/guides/replay.md", "id": "doc-docs-guides-replay", "sha256": "d48a1fc97615472cd72bec9ab8d885ace93eed715da3ff3990a3a91fdfc60f47"}, {"source": "docs/guides/oracle-replay.md", "id": "doc-docs-guides-oracle-replay", "sha256": "842cafb030c3eb9a0ac8c206e6731935dea08c212d25392edb22215b9247731c"}, {"source": "docs/guides/semantic-gt.md", "id": "doc-docs-guides-semantic-gt", "sha256": "dd0d68b21a56fc7199cae4fd85fb83adc7142533e4a95900a254957871a0f5e7"}, {"source": "docs/oht/data.md", "id": "doc-docs-oht-data", "sha256": "84fb054b8290584cebdb278fd7cfb66fddc235ca3a7bfb1bf00084ab4b16ebda"}, {"source": "docs/guides/installation.md", "id": "doc-docs-guides-installation", "sha256": "91e4fd6379ef583044625a567a1ee9d1ba2884aa4fb828293e0c231d1eef1233"}, {"source": "docs/guides/training.md", "id": "doc-docs-guides-training", "sha256": "20377c0619bdf59ae413bbff9e24e4a15b2ec0bf163b87bc2208ac4aeb8359b5"}, {"source": "docs/guides/object-conditioning.md", "id": "doc-docs-guides-object-conditioning", "sha256": "b0662e2497d598f49447a6e1c6563d4ffa3617bbb1351ee53dfb7b97d6dfaf48"}, {"source": "docs/oht/training.md", "id": "doc-docs-oht-training", "sha256": "1d2488067a2c8f7ec97c11b40e27d550d08c9246e6727d9bcde16103cdef6c08"}, {"source": "docs/guides/evaluation.md", "id": "doc-docs-guides-evaluation", "sha256": "b7157a88bfbd9d61bb53c71f99a27ec41ecf1b5f4589711ea51acbc03f3077d1"}, {"source": "docs/oht/runtime.md", "id": "doc-docs-oht-runtime", "sha256": "8babb52e688555a7b562d9e26a83b15b3ba276bd65520cf1a1ed2501cafb6937"}, {"source": "docs/research/object-centric-policy-memory.md", "id": "doc-docs-research-object-centric-policy-memory", "sha256": "a9c2ebc5db0ddc90c05d9a81796573ac6e124bf50e957dc96232cc34f8197808"}, {"source": "docs/experiments/results.md", "id": "doc-docs-experiments-results", "sha256": "b8c24c690e67e406fed54fe51c2a217d23b32ca6cce3c357d92c68bf9a71ae3d"}, {"source": "docs/reference/code-map.md", "id": "doc-docs-reference-code-map", "sha256": "cb5a7846e6b73bbe0b6b27da44b3f9343c6d5ee22e62bd085c3375b2f5f6b417"}, {"source": "README.md", "id": "doc-readme", "sha256": "b5d722102fdbd9a917dbc7a920161a4f2b63a757427d55dd7b3e537a1bdc135b"}, {"source": "finetune/OHT/README.md", "id": "doc-finetune-oht-readme", "sha256": "db83ac810cdcaefdb49054563a49af84e010150ba79fe6e1c9e245eb1c697755"}, {"source": "docs/README.md", "id": "doc-docs-readme", "sha256": "a67a4c83776aaee4efaa1bd5ddbbdaf28e0b26b82f5cdac2d9fec7a2c9e2a4a0"}, {"source": "docs/design/local-geometry-refinement.md", "id": "doc-docs-design-local-geometry-refinement", "sha256": "5e1e6c47d05213cd146a365e4f360e4b2a1ae509cee968608fcaef79a8e26c4f"}, {"source": "docs/slot_guided_sam3_action_draft.md", "id": "doc-docs-slot-guided-sam3-action-draft", "sha256": "1da9f59df27eefda5eb3a9389b29170039195c70ff8d08e457d701e468691647"}, {"source": "docs/slot_guided_sam3_offline.md", "id": "doc-docs-slot-guided-sam3-offline", "sha256": "ff3025f5b881b8c7e99ac33ad5d0f29f13e8e42fee15325aabf4e96f9c1cb9d3"}, {"source": "docs/slot_guided_sam3_offline_validation.md", "id": "doc-docs-slot-guided-sam3-offline-validation", "sha256": "79784d88f3e279261669e127a3573ddb325498ae953e5743f93ff1d18f97e102"}, {"source": "docs/slot_guided_sam3_online.md", "id": "doc-docs-slot-guided-sam3-online", "sha256": "0af0325546b05e77fc3c9d8c052598809191a18fa45c733f6380f99bab777947"}, {"source": "docs/slot_guided_sam3_online_validation.md", "id": "doc-docs-slot-guided-sam3-online-validation", "sha256": "cbd93159b82222d1c98641084c9d01d8419cd8ceffafce7d6aa9ba19e3385203"}, {"source": "docs/assets/algorithm-overview.fragment.html", "sha256": "d229a285623a00a9701b1a125127772cef70658c6827b49b4224fd86ae48ecb4"}]</script><noscript>所有 Markdown 正文均可直接阅读；节点交互和动态生成的算法逐步说明需要启用 JavaScript。</noscript>
 </body></html>

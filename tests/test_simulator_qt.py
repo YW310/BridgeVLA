@@ -1,12 +1,15 @@
 """Qt environment repair without importing Qt, cv2, SAM3 or the simulator."""
 
 import ast
+from contextlib import nullcontext
 import importlib.util
 from pathlib import Path
 import sys
 from types import SimpleNamespace
 
 import pytest
+
+from finetune.bridgevla.utils.startup_progress import startup_phase
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
@@ -104,7 +107,8 @@ def test_actual_eval_repairs_after_model_loading_before_launch(monkeypatch, tmp_
         events.append("launch")
     code = compile(ast.Module(body=[launch_guard], type_ignores=[]), "<eval_launch>", "exec")
     scope = {"environment_launched": True, "online_slot_sam3": online,
-             "eval_env": SimpleNamespace(launch=launch)}
+             "eval_env": SimpleNamespace(launch=launch),
+             "startup_phase": startup_phase, "nullcontext": nullcontext}
     exec(code, scope)
     assert events == ["launch"]
     monkeypatch.setenv("QT_QPA_PLATFORM_PLUGIN_PATH", "/env/cv2/qt/plugins")

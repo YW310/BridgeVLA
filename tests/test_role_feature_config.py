@@ -198,10 +198,12 @@ class RoleFeatureConfigTest(unittest.TestCase):
         stage_calls.sort(key=lambda node: node.lineno)
         coarse = {keyword.arg: keyword.value for keyword in stage_calls[0].keywords}
         refine = {keyword.arg: keyword.value for keyword in stage_calls[1].keywords}
-        self.assertEqual(ast.unparse(coarse['object_slot_predictor']), 'self.object_slot_predictor1')
+        self.assertEqual(ast.unparse(coarse['object_slot_predictor']),
+                         'self.object_slot_predictor1 if self.object_slots_enabled else None')
         self.assertNotIn('inherited_object_roles', coarse)
         self.assertEqual(ast.unparse(refine['object_slot_predictor']),
-                         'None if inherited_roles is not None else self.object_slot_predictor2')
+                         'None if inherited_roles is not None or not self.object_slots_enabled '
+                         'else self.object_slot_predictor2')
         self.assertEqual(ast.unparse(refine['inherited_object_roles']), 'inherited_roles')
         for key in ('oracle_prior_heatmap', 'oracle_prior_valid', 'oracle_relation_points'):
             value = refine[key]

@@ -430,3 +430,111 @@ def test_local_pretrained_loader_and_oht_construction_use_smol_freezing(tiny, mo
     assert id(core.text_model.layers[1].self_attn.q_proj.weight) in trainable
     with pytest.raises(ValueError, match='PaliGemma heatmap pretraining'):
         build_agent(config, contract, torch.device('cpu'), pretrain_path='unused-paligemma-weights')
+
+
+def test_robopoint_smolvlm_pretraining_initializes_v4(tiny, monkeypatch, tmp_path):
+    pytest.importorskip('accelerate')
+    import yaml
+    from safetensors.torch import load_file, save_file
+    from bridgevla.mvt.heatmap_pretrain import MANIFEST_NAME, WEIGHTS_NAME
+    from finetune.OHT.model import build_agent
+    from pretrain.pretrain_smolvlm2 import ObjectHeatmapCollator, SmolVLM2ObjectHeatmap, main
+    from pretrain.robopoint import RoboPointDataset
+
+    model, processor = tiny
+    assets = tmp_path / 'smolvlm2'
+    model.config.save_pretrained(assets)
+    processor.save_pretrained(assets)
+    policy = tmp_path / 'smolvla_base_org'
+    save_smolvla_checkpoint(model, policy, 'HuggingFaceTB/SmolVLM2-500M-Video-Instruct')
+    config = load(ROOT / 'finetune/OHT/configs/oht_chunk_v4_smolvlm2_500m.yaml')
+    config['mvt'].update(backbone_model_id=str(policy), backbone_assets_id=str(assets), backbone_num_layers=2,
+                         img_size=16, img_patch_size=8, final_dim=16)
+    config['chunk_policy'].update(hidden_dim=16, heads=2, layers=1, action_position_scale=.1,
+                                  proprio_center=[0.] * 7, proprio_scale=[1.] * 7)
+    config['freeze_backbone_prefix_layers'] = 1
+    config_path = tmp_path / 'smol-v4.yaml'
+    config_path.write_text(yaml.safe_dump(config), encoding='utf-8')
+
+    frame = images(batch=1, views=1)[0][0].resize((32, 24))
+    frame.save(tmp_path / 'frame.png')
+    detection = tmp_path / 'detection_data.json'
+    detection.write_text(json.dumps([dict(image='frame.png', conversations=[
+        dict(value='<image>\nPlease provide the bounding box coordinate of the region this sentence describes: red target'),
+        dict(value='[0.125, 0.125, 0.375, 0.375]'),
+        dict(value='Find blue target. Format the result as a list of tuples, i.e. [(x1, y1, w1, h1), (x2, y2, w2, h2), ...], '
+                   'where x and y are the normalized pixel locations of the object centers, and w and h are the '
+                   'normalized object widths and heights. All values of x, y, w, and h should be between 0 and 1.'),
+        dict(value='[(0.25, 0.25, 0.1, 0.1), (0.75, 0.75, 0.1, 0.1)]'),
+        dict(value='Is a target present?'), dict(value='Yes'),
+    ])]), encoding='utf-8')
+    dataset = RoboPointDataset(tmp_path, detection)
+    assert len(dataset) == 2
+    batch = ObjectHeatmapCollator(16)([dataset[0], dataset[1]])
+    assert batch['prompts'] == ['red target', 'Find blue target.']
+    assert batch['images'][0][0].size == (16, 16)
+    targets = batch['targets']
+    torch.testing.assert_close(targets.sum((1, 2, 3)), torch.ones(2))
+    assert targets[0, 0].argmax().item() == 4 * 16 + 4
+    assert targets[1, 0, 4, 4] == targets[1, 0, :8, :8].max()
+    assert targets[1, 0, 12, 12] == targets[1, 0, 8:, 8:].max()
+    assert targets[1, 0, 0, 15] == 0
+
+    torch.manual_seed(42)
+    before = SmolVLM2ObjectHeatmap(config, 'cpu')
+    before.train()
+    with torch.autocast('cpu', dtype=torch.bfloat16):
+        loss = before(**batch)['loss']
+    assert torch.isfinite(loss)
+    loss.backward()
+    assert before.model.model.connector.modality_projection.proj.weight.grad.abs().sum() > 0
+
+    output = tmp_path / 'object-heatmap'
+    train_args = ['--config', str(config_path), '--json-detection-path', str(detection),
+                  '--image-folder', str(tmp_path), '--cpu',
+                  '--batch-size', '2', '--max-steps', '2', '--save-steps', '1', '--learning-rate', '0.01']
+    main([*train_args, '--output', str(output)])
+    weights = load_file(str(output / WEIGHTS_NAME))
+    assert (output / MANIFEST_NAME).is_file()
+    resumed = tmp_path / 'resumed-object-heatmap'
+    main([*train_args, '--output', str(resumed), '--resume', str(output / 'checkpoint-1')])
+    for name, value in load_file(str(resumed / WEIGHTS_NAME)).items():
+        torch.testing.assert_close(value, weights[name], atol=0, rtol=0)
+    initial = before.state_dict()
+    assert weights.keys() == initial.keys()
+    for name in ('up0.net_out.0.weight', 'model.model.text_model.layers.1.self_attn.q_proj.weight',
+                 'model.model.connector.modality_projection.proj.weight'):
+        assert not torch.equal(weights[name], initial[name])
+    frozen = 'model.model.text_model.layers.0.self_attn.q_proj.weight'
+    torch.testing.assert_close(weights[frozen], initial[frozen], atol=0, rtol=0)
+
+    monkeypatch.setitem(sys.modules, 'point_renderer.rvt_renderer',
+                        SimpleNamespace(RVTBoxRenderer=lambda **kwargs: SimpleNamespace(num_img=3)))
+    monkeypatch.setitem(sys.modules, 'point_renderer.rvt_ops',
+                        SimpleNamespace(select_feat_from_hm=lambda points, feat: (feat.mean((-2, -1)),)))
+    contract = dict(schema='oht_bridgevla_v4', chunk=dict(action_dt=.02, horizon=16),
+                    data_config=dict(rotation_classes=72, scene_bounds=[-1.] * 3 + [1.] * 3,
+                                     cameras=['front'], image_size=[16, 16]))
+    agent = build_agent(config, contract, torch.device('cpu'), pretrain_path=output)
+    single = agent.base._net_mod.mvt1
+    state = single.state_dict()
+    for name, value in weights.items():
+        torch.testing.assert_close(state[name], value.to(state[name].dtype), atol=0, rtol=0)
+    out = single(img=torch.rand(1, 3, 6, 16, 16), language_goal=[[['red target']]], forward_no_feat=True)
+    assert out['trans'].shape == (1, 3, 16, 16) and torch.isfinite(out['trans']).all()
+
+    changed = copy.deepcopy(config)
+    changed['mvt'].update(img_size=20, img_patch_size=10)
+    with pytest.raises(ValueError, match='geometry/configuration mismatch'):
+        build_agent(changed, contract, torch.device('cpu'), pretrain_path=output)
+    changed['mvt']['backbone_model_id'] = 'different-backbone'
+    with pytest.raises(ValueError, match='backbone mismatch'):
+        build_agent(changed, contract, torch.device('cpu'), pretrain_path=output)
+
+    incomplete = tmp_path / 'incomplete'
+    incomplete.mkdir()
+    (incomplete / MANIFEST_NAME).write_bytes((output / MANIFEST_NAME).read_bytes())
+    del weights['up0.net_out.0.weight']
+    save_file(weights, str(incomplete / WEIGHTS_NAME))
+    with pytest.raises(ValueError, match='checkpoint tensors.*up0.net_out.0.weight'):
+        build_agent(config, contract, torch.device('cpu'), pretrain_path=incomplete)

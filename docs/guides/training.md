@@ -30,6 +30,8 @@ torchrun --standalone --nnodes=1 --nproc_per_node=1 pretrain.py \
 
 Adjust `--nproc_per_node` to the intended single-node GPU count; use one process for visualization/testing. In `pretrain_config.yaml`, set `output_dir` for training and `checkpoint_dir` / `test_save_path` for checkpoint testing. Paths passed after `cd pretrain` are relative to that directory unless absolute. The legacy `pretrain.sh` contains literal GPU/node/port placeholders and its own `cd pretrain`; adapt it before running it from the repository root.
 
+For the LeRobot-backed lightweight OHT presets, use the SmolVLM2 entry point with the same RoboPoint data and OHT YAML. [SmolVLM2 object heatmap pretraining](../oht/training.md#smolvlm2-object-heatmap-pretraining)
+
 ## RLBench Fine-tuning
 
 Prepare the dataset using [PerAct data generation](https://github.com/peract/peract?tab=readme-ov-file#data-generation), or download the [raw demonstrations](https://huggingface.co/datasets/LPY/BridgeVLA_RLBench_TRAIN_DATA/tree/main) / [prebuilt replay](https://huggingface.co/datasets/LPY/BridgeVLA_RLBench_TRAIN_BUFFER/tree/main). The standard training entry can convert raw data when replay is missing; for distributed runs, prepare it first with the [standalone replay generator](replay.md).

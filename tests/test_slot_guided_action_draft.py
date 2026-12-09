@@ -297,10 +297,11 @@ def anchor_inputs():
 
 
 def actual_anchor_block(inputs, external):
-    node = method('finetune/bridgevla/mvt/mvt_single.py', 'MVT', 'forward')
+    node = method('finetune/bridgevla/mvt/mvt_single.py', 'MVT', '_decode_features')
     blocks = [n for n in node.body if isinstance(n, ast.If) and ast.unparse(n.test) in
               ('slot_guided_geometry is not None', 'oracle_feature_adapter is not None')]
-    scope = {**inputs, 'slot_guided_geometry': external}
+    assert len(blocks) == 2
+    scope = dict(inputs, slot_guided_geometry=external, translation_features=inputs['x'], relation_anchor=None)
     exec(compile(ast.Module(body=blocks, type_ignores=[]), '<actual_anchor_route>', 'exec'), scope)
     return scope['translation_features'], scope['x'], scope['relation_anchor']
 

@@ -5,24 +5,14 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
+from yacs.config import CfgNode
+
+from finetune.bridgevla import config as default_exp_cfg
+from finetune.bridgevla.mvt import config as default_mvt_cfg
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-class _Config:
-    def __init__(self, **fields):
-        self.__dict__.update(fields)
-        self.frozen = False
-
-    def merge_from_file(self, path):
-        pass
-
-    def freeze(self):
-        self.frozen = True
-
-    def defrost(self):
-        self.frozen = False
 
 
 def _isolated_loader_config_branch(exp_config, mvt_config):
@@ -57,19 +47,22 @@ class EvalPlaceWithMeanTest(unittest.TestCase):
                     with self.subTest(stage_two=stage_two,
                                       configured_mean=configured_mean,
                                       use_input_mean=use_input_mean):
-                        exp_config = _Config(rvt=_Config(place_with_mean=configured_mean))
-                        mvt_config = _Config(stage_two=stage_two)
+                        exp_config = default_exp_cfg.get_cfg_defaults()
+                        exp_config.rvt.place_with_mean = configured_mean
+                        mvt_config = default_mvt_cfg.get_cfg_defaults()
+                        mvt_config.stage_two = stage_two
                         load_config = _isolated_loader_config_branch(exp_config, mvt_config)
-                        result = load_config(
-                            model_path='unused/model.pth',
-                            exp_cfg_path='unused/exp_cfg.yaml',
-                            mvt_cfg_path='unused/mvt_cfg.yaml',
-                            use_input_place_with_mean=use_input_mean,
-                        )
+                        with patch.object(CfgNode, 'merge_from_file'):
+                            result = load_config(
+                                model_path='unused/model.pth',
+                                exp_cfg_path='unused/exp_cfg.yaml',
+                                mvt_cfg_path='unused/mvt_cfg.yaml',
+                                use_input_place_with_mean=use_input_mean,
+                            )
                         expected = (configured_mean if stage_two or use_input_mean else True)
                         self.assertIs(result.rvt.place_with_mean, expected)
-                        self.assertTrue(result.frozen)
-                        self.assertTrue(mvt_config.frozen)
+                        self.assertTrue(result.is_frozen())
+                        self.assertTrue(mvt_config.is_frozen())
 
 
 if __name__ == '__main__':

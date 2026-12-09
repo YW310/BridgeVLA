@@ -406,7 +406,9 @@ def _spatial_ddp_worker(rank, root, directory, stage):
 
 @pytest.mark.parametrize('stage', ['joint', 'frozen_key'])
 @pytest.mark.skipif(not torch.distributed.is_available() or not torch.distributed.is_gloo_available(), reason='Gloo unavailable')
-def test_flow_ddp_gradient_accumulation_and_empty_key_rank(chunk_fixture, tmp_path, stage):
+def test_flow_ddp_gradient_accumulation_and_empty_key_rank(chunk_fixture, tmp_path, stage, monkeypatch):
+    # Spawned ranks import SciPy before the worker can set its PyTorch thread limit.
+    monkeypatch.setenv('OPENBLAS_NUM_THREADS', '1')
     torch.multiprocessing.spawn(_spatial_ddp_worker, args=(str(chunk_fixture.root), str(tmp_path), stage), nprocs=2, join=True)
     first, second = [torch.load(tmp_path / f'rank{rank}.pth', weights_only=True) for rank in range(2)]
     for name in first:
