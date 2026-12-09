@@ -567,6 +567,29 @@ mvt:
 从发布的数据目录准备 `detection_data.json`，解压 `coco.tar.gz`，并将 `--image-folder` 指向 JSON 中相对图片路径的根目录。
 [BridgeVLA 预训练数据](https://huggingface.co/datasets/LPY/BridgeVLA/tree/main/pretrain_data)
 
+#### 一键预训练并微调
+
+在 Linux 训练机的仓库根目录运行。传入已解压的 RoboPoint 数据目录、已完成的 V4 replay 和本次实验的输出目录。
+脚本先做热图预训练，再把输出自动传给 V4 OHT 的 `--pretrain-path`。
+[两阶段启动脚本](../../finetune/OHT/train_smolvlm2_pipeline.sh)
+
+```bash
+GPUS_PER_NODE=1 bash finetune/OHT/train_smolvlm2_pipeline.sh \
+  /path/to/robopoint /path/to/replay-source-v4 exp/smolvla-robopoint
+```
+
+两阶段默认读取 `oht_chunk_v4_smolvlm2_500m.yaml`。如果本地 `smolvla_base_org` 路径配置在另一份 YAML 中，
+在命令前加 `OHT_CONFIG=/path/to/oht-smolvlm2.yaml`。`GPUS_PER_NODE` 控制两阶段的 GPU 数，
+`OHT_PRETRAIN_BATCH_SIZE` 和 `OHT_PRETRAIN_EPOCHS` 分别控制预训练的每卡 batch size 和轮数。
+需要传入 OHT 选项时，在末尾加 `--` 后追加，例如 `-- --log-backend none`。
+
+预训练产物在 `exp/smolvla-robopoint/pretrain/`，微调的时间戳运行目录位于 `exp/smolvla-robopoint/oht/` 下。
+重跑同一命令会复用已完成的热图 checkpoint。预训练中断时，设置
+`OHT_PRETRAIN_RESUME=exp/smolvla-robopoint/pretrain/checkpoint-N` 后重跑。
+需要重新预训练时，为这轮实验指定新的输出目录。
+
+#### 分阶段运行
+
 在训练机的仓库根目录运行。`--batch-size` 是每张 GPU 的 batch size，可按显存调整。
 
 ```bash
