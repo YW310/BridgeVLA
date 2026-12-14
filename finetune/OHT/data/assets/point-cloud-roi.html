@@ -13,6 +13,17 @@
   #oht-roi { max-width: 1200px; margin: auto; }
   #oht-roi .viewer { position: relative; width: 100%; aspect-ratio: 16/9; min-height: 240px; }
   #oht-roi canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+  #oht-roi canvas[hidden], #oht-roi .orthographic-views[hidden] { display: none; }
+  #oht-roi .orthographic-views { position: absolute; inset: 0; display: grid; gap: 8px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #oht-roi .orthographic-pane { display: grid; grid-template-rows: auto minmax(0,1fr); border: 1px solid color-mix(in srgb,currentColor 26%,transparent); border-radius: 6px; overflow: hidden; }
+  #oht-roi .orthographic-pane h2 { margin: 0; padding: 5px 8px; font-size: 0.9rem; background: color-mix(in srgb,currentColor 8%,transparent); }
+  #oht-roi .orthographic-pane small { margin-inline-start: 8px; font-weight: normal; color: var(--muted-foreground); white-space: nowrap; }
+  #oht-roi .orthographic-plot { position: relative; }
+  #oht-roi [data-view][aria-pressed="true"] { border-color: var(--viz-series-4); background: color-mix(in srgb,var(--viz-series-4) 16%,var(--background)); }
+  @media (max-width: 730px) {
+    #oht-roi .orthographic-views { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: repeat(2,minmax(0,1fr)); }
+    #oht-roi .orthographic-pane:last-child { grid-column: 1 / -1; }
+  }
   #oht-roi .viz-row, #oht-roi .viz-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0; }
   #oht-roi .bounds { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin: 10px 0; }
   #oht-roi .form-label { display: grid; gap: 4px; min-width: 0; }
@@ -41,11 +52,28 @@
     <label class="form-check"><input id="show-removed" class="form-check-input" type="checkbox" checked>显示被当前框排除的点</label>
     <button class="btn" type="button" data-view="3d">3D</button><button class="btn" type="button" data-view="xy">XY</button>
     <button class="btn" type="button" data-view="xz">XZ</button><button class="btn" type="button" data-view="yz">YZ</button>
+    <button class="btn" type="button" data-view="orthographic">三视图</button>
     <button class="btn" type="button" id="fit-box">缩放到当前框</button>
   </div>
-  <div class="viewer"><canvas id="cloud" role="img" aria-label="世界坐标点云、工作区与过滤框。左键旋转，右键平移，滚轮缩放；点击点显示世界坐标。"></canvas></div>
+  <div class="viewer">
+    <canvas id="cloud" role="img" aria-label="世界坐标点云、工作区与过滤框。左键旋转，右键平移，滚轮缩放；点击点显示世界坐标。"></canvas>
+    <div id="orthographic-views" class="orthographic-views" hidden>
+      <section class="orthographic-pane">
+        <h2>XY · 俯视<small>+X→ +Y↑</small></h2>
+        <div class="orthographic-plot"><canvas data-plane="xy" role="img"></canvas></div>
+      </section>
+      <section class="orthographic-pane">
+        <h2>XZ · 正视<small>+X→ +Z↑</small></h2>
+        <div class="orthographic-plot"><canvas data-plane="xz" role="img"></canvas></div>
+      </section>
+      <section class="orthographic-pane">
+        <h2>YZ · 侧视<small>+Y→ +Z↑</small></h2>
+        <div class="orthographic-plot"><canvas data-plane="yz" role="img"></canvas></div>
+      </section>
+    </div>
+  </div>
   <div class="viz-row"><output id="picked">点击点查看世界坐标（米）</output></div>
-  <div class="viz-row text-muted">左键旋转 · 右键平移 · 滚轮缩放 · 点选坐标。<output id="view-angle"></output></div>
+  <div class="viz-row text-muted"><span id="view-gesture"></span><output id="view-angle"></output></div>
   <div class="viz-controls">
     <label class="form-check"><input id="show-objects" type="checkbox" checked>显示对象中心与名称</label>
     <label class="form-label">对象四元数顺序<select id="object-order" class="form-select"><option value="">未确认（不显示姿态轴）</option><option value="wxyz">wxyz</option><option value="xyzw">xyzw</option></select></label>
@@ -103,12 +131,17 @@
   });
   if(presets!==null){el("show-object-boxes").checked=true;el("only-object-clouds").checked=true;el("show-removed").checked=true;el("color-mode").value="object";}
   const objectBounds = object => [...object.position.map((v,a)=>v-object.size[a]/2), ...object.position.map((v,a)=>v+object.size[a]/2)];
-  const canvas = el("cloud"), ctx = canvas.getContext("2d");
+  const canvas = el("cloud"), orthographicViews = el("orthographic-views");
+  const views = {"3d":[-0.9,0.65], xy:[-Math.PI/2,Math.PI/2], xz:[-Math.PI/2,0], yz:[0,0]};
+  const viewButtons = Array.from(root.querySelectorAll("[data-view]"));
+  const plots = [canvas, ...orthographicViews.querySelectorAll("canvas")].map(canvas => ({
+    canvas, ctx:canvas.getContext("2d"), plane:canvas.dataset.plane, frame:null
+  }));
   const state = { scene: data.scene_bounds.slice(), keep: (data.point_cloud_filter.keep_bounds || data.scene_bounds).slice(),
     excludes: data.point_cloud_filter.exclude_boxes.map(b => b.slice()), enabled: data.point_cloud_filter.enabled,
     useKeep: data.point_cloud_filter.keep_bounds !== null, cameras: data.cameras.map(() => true),
-    yaw: -0.9, pitch: 0.65, center: [0,0,0], zoom: 1, pan: [0,0], selected: "scene" };
-  let pending = false, frame = null, drag = null, viewerReady=false, viewerApplied=false;
+    viewMode: "3d", yaw: -0.9, pitch: 0.65, center: [0,0,0], zoom: 1, pan: [0,0], selected: "scene" };
+  let pending = false, drag = null, viewerReady=false, viewerApplied=false;
   const cameraInputs=[];
   const objectColor=object=>data.object_colors[object.index%data.object_colors.length];
   const objectStroke=object=>"rgb("+objectColor(object).join(",")+")";
@@ -218,24 +251,19 @@
   }
   function schedule() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; draw(); }); } }
   function draw() {
-    const width = Math.max(1,Math.round(canvas.clientWidth)), height = Math.max(1,Math.round(canvas.clientHeight));
-    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
-    const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw), cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
-    const right = [-sy,cy,0], up = [-cy*sp,-sy*sp,cp], normal = [cy*cp,sy*cp,sp];
-    const scale = Math.min(width,height)*state.zoom;
-    const project = point => {
-      const d = point.map((v,i) => v-state.center[i]);
-      return [width/2 + state.pan[0] + (d[0]*right[0]+d[1]*right[1]+d[2]*right[2])*scale,
-        height/2 + state.pan[1] - (d[0]*up[0]+d[1]*up[1]+d[2]*up[2])*scale,
-        d[0]*normal[0]+d[1]*normal[1]+d[2]*normal[2]];
-    };
-    const image = ctx.createImageData(width,height), depth = new Float32Array(width*height).fill(-Infinity);
-    const hits = new Int32Array(width*height).fill(-1), size = Math.max(1,Math.min(4,Math.round(Number(el("point-size").value)||1)));
+    const orthographic = state.viewMode === "orthographic";
+    canvas.hidden = orthographic;
+    orthographicViews.hidden = !orthographic;
+    const activePlots = orthographic ? plots.slice(1) : plots.slice(0,1);
+    const scale = Math.min(...activePlots.map(({canvas})=>Math.min(canvas.clientWidth,canvas.clientHeight)));
+    const pixelsPerMetre = Math.max(1,scale)*state.zoom;
+    const size = Math.max(1,Math.min(4,Math.round(Number(el("point-size").value)||1)));
     const showRemoved = el("show-removed").checked, cameraColor = el("color-mode").value === "camera", objectMode=el("color-mode").value==="object";
     const opacity = Number(el("cloud-opacity").value) / 100;
     const selectedObjects=objects.filter(object=>object.visible), onlyObjects=el("only-object-clouds").checked;
     const crops=selectedObjects.filter(object=>object.validSize).map(object=>({object,bounds:objectBounds(object)}));
     objects.forEach(object=>object.cropCount=0);
+    const points = [];
     let visible = 0, retained = 0;
     for (let i=0;i<cameraIds.length;i++) {
       const camera = cameraIds[i]; if (!state.cameras[camera]) continue;
@@ -244,15 +272,77 @@
       if(onlyObjects&&!inCrop)continue;
       visible++; const keep=kept(x,y,z); if (keep) retained++;
       if (!keep && !showRemoved) continue;
-      const p=project([x,y,z]), px=Math.floor(p[0]),py=Math.floor(p[1]);
-      const c = objectMode&&inCrop?(memberships>1?data.object_overlap_color:tint):cameraColor?data.cameras[camera].color:rgb.subarray(3*i,3*i+3);
+      const color = objectMode&&inCrop?(memberships>1?data.object_overlap_color:tint):cameraColor?data.cameras[camera].color:rgb.subarray(3*i,3*i+3);
+      points.push({index:i,position:[x,y,z],color,alpha:(keep?255:45)*opacity});
+    }
+    const order = el("object-order").value;
+    const scene = {points,size,crops,selectedObjects,objectMode,order,colors:palette(),font:getComputedStyle(root).font};
+    for (const plot of activePlots) {
+      plot.frame = drawPlot(plot,scene,pixelsPerMetre);
+    }
+    const {width,height,objectHits} = activePlots[0].frame;
+    el("object-status").textContent = objects.length ?
+      "对象 " + objectHits.length + " / " + objects.length + " · 当前帧 world 位姿；名称可编辑，索引语义待核实。" +
+      (order ? "局部轴：x 红 / y 绿 / z 蓝（"+order+"）。" : "请选择对象四元数顺序以显示姿态轴。") :
+      "此样本没有对象位姿；旧缓存可用 --object-root / --object-manifest 补充索引帧。";
+    root.dataset.objectCount=String(objectHits.length);root.dataset.objectOrder=order;
+    el("fit-objects").disabled = !objectHits.length;
+    const invalidCrop=selectedObjects.some(object=>!object.validSize);
+    el("object-crop-error").textContent=invalidCrop?"截取框尺寸必须是三个有限正数；请修正后再导出配置。":"";
+    el("download-object-boxes").disabled=!selectedObjects.length||invalidCrop;
+    objects.forEach(object=>object.countNode.textContent=object.visible?"框内显示样本点 "+object.cropCount:"未选取");
+    root.dataset.objectCropPoints=String(objects.reduce((sum,object)=>sum+object.cropCount,0));
+    el("point-count").textContent="当前框保留 " + retained.toLocaleString() + " / " + visible.toLocaleString() + " 个显示点" +
+      (data.total_points>data.displayed_points ? "（抽样自 " + data.total_points.toLocaleString() + " 点）" : "");
+    el("point-count").dataset.retained=String(retained);el("point-count").dataset.visible=String(visible);
+    const warnings=[];
+    if(data.current_tcp&&!kept(...data.current_tcp))warnings.push(currentPositionLabel+" 在当前工作区/过滤框之外");
+    if(data.goal&&!kept(...data.goal))warnings.push("GT goal 在当前工作区/过滤框之外");
+    objectHits.forEach(({object}) => {if(!kept(...object.position))warnings.push(object.name+" 中心在当前工作区/过滤框之外");});
+    el("coverage").textContent=warnings.join("；");
+    for (const plot of activePlots) {
+      const label = plot.plane ? plot.plane.toUpperCase()+" 正交点云" : "世界坐标点云";
+      plot.canvas.setAttribute("aria-label",label+"，保留 "+retained+" / "+visible+" 个显示点。"+warnings.join("；"));
+    }
+    root.dataset.renderWidth=String(width);root.dataset.renderHeight=String(height);root.dataset.ready="true";
+    root.dataset.viewMode=state.viewMode;
+    root.dataset.viewYaw=String(state.yaw);root.dataset.viewPitch=String(state.pitch);root.dataset.viewZoom=String(state.zoom);
+    viewButtons.forEach(button => button.setAttribute("aria-pressed",String(button.dataset.view === state.viewMode)));
+    el("view-gesture").textContent=orthographic ? "拖动平移 · 滚轮缩放 · 点选坐标。" : "左键旋转 · 右键平移 · 滚轮缩放 · 点选坐标。";
+    el("view-angle").textContent=orthographic
+      ? "XY / XZ / YZ · 同比例"
+      : "水平 "+(state.yaw*180/Math.PI).toFixed(1)+"° · 俯仰 "+(state.pitch*180/Math.PI).toFixed(1)+"°";
+    if(parent!==window){
+      if(!viewerReady){viewerReady=true;parent.postMessage({type:"oht-preview-ready",sample_id:data.sample_id},"*");}
+      else publishViewerState();
+    }
+  }
+  function drawPlot(plot,scene,scale) {
+    const {canvas,ctx,plane} = plot;
+    const {points,size,crops,selectedObjects,objectMode,order,colors,font} = scene;
+    const width = Math.max(1,canvas.clientWidth), height = Math.max(1,canvas.clientHeight);
+    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+    const [yaw,pitch] = plane ? views[plane] : [state.yaw,state.pitch];
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const right = [-sy,cy,0], up = [-cy*sp,-sy*sp,cp], normal = [cy*cp,sy*cp,sp];
+    const [panX,panY] = plane ? [0,0] : state.pan;
+    const project = point => {
+      const d = point.map((v,i) => v-state.center[i]);
+      return [width/2 + panX + (d[0]*right[0]+d[1]*right[1]+d[2]*right[2])*scale,
+        height/2 + panY - (d[0]*up[0]+d[1]*up[1]+d[2]*up[2])*scale,
+        d[0]*normal[0]+d[1]*normal[1]+d[2]*normal[2]];
+    };
+    const image = ctx.createImageData(width,height), depth = new Float32Array(width*height).fill(-Infinity);
+    const hits = new Int32Array(width*height).fill(-1);
+    for (const {index,position,color,alpha} of points) {
+      const [x,y,z] = project(position), px = Math.floor(x), py = Math.floor(y);
       for(let dy=0;dy<size;dy++) for(let dx=0;dx<size;dx++) {
         const xx=px+dx,yy=py+dy; if(xx<0||xx>=width||yy<0||yy>=height) continue;
-        const pixel=yy*width+xx; if(p[2]<=depth[pixel]) continue;
-        depth[pixel]=p[2]; hits[pixel]=opacity>0?i:-1; image.data.set([c[0],c[1],c[2],(keep?255:45)*opacity],pixel*4);
+        const pixel=yy*width+xx; if(z<=depth[pixel]) continue;
+        depth[pixel]=z; hits[pixel]=alpha>0?index:-1; image.data.set([color[0],color[1],color[2],alpha],pixel*4);
       }
     }
-    ctx.putImageData(image,0,0); const colors=palette(); ctx.lineWidth=1; ctx.font=getComputedStyle(root).font;
+    ctx.putImageData(image,0,0); ctx.lineWidth=1; ctx.font=font;
     function box(bounds,stroke) {
       const vertices=Array.from({length:8},(_,i) => project([0,1,2].map(a => bounds[a+((i>>a)&1)*3])));
       ctx.strokeStyle=stroke; ctx.beginPath(); vertices.forEach((p,i) => [0,1,2].forEach(a => {
@@ -267,9 +357,9 @@
     function marker(point,label,stroke) {if(!point)return; const p=project(point);ctx.strokeStyle=stroke;ctx.fillStyle=stroke;
       ctx.beginPath();ctx.moveTo(p[0]-6,p[1]);ctx.lineTo(p[0]+6,p[1]);ctx.moveTo(p[0],p[1]-6);ctx.lineTo(p[0],p[1]+6);ctx.stroke();ctx.fillText(label,p[0]+8,p[1]-8);}
     marker(data.current_tcp,currentPositionLabel,colors[3]);marker(data.goal,"GT goal",colors[4]);
-    const objectHits = [], order = el("object-order").value;
+    const objectHits = [];
     const axisLengthMetres = Math.max(0.001,Math.min(1,Number(el("object-axis-length").value)||0.06));
-    if(el("show-objects").checked) objects.filter(object => object.visible).forEach(object => {
+    if(el("show-objects").checked) selectedObjects.forEach(object => {
       const p = project(object.position); objectHits.push({object, x:p[0], y:p[1]});
       ctx.save(); ctx.lineWidth=2;
       if(order) object.axes[order].forEach((axis,a) => {
@@ -281,37 +371,13 @@
       ctx.strokeStyle=objectMode?objectStroke(object):colors[5];ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.arc(p[0],p[1],5,0,2*Math.PI);ctx.stroke();
       ctx.fillText(object.name,p[0]+8,p[1]-10);ctx.restore();
     });
-    el("object-status").textContent = objects.length ?
-      "对象 " + objectHits.length + " / " + objects.length + " · 当前帧 world 位姿；名称可编辑，索引语义待核实。" +
-      (order ? "局部轴：x 红 / y 绿 / z 蓝（"+order+"）。" : "请选择对象四元数顺序以显示姿态轴。") :
-      "此样本没有对象位姿；旧缓存可用 --object-root / --object-manifest 补充索引帧。";
-    root.dataset.objectCount=String(objectHits.length);root.dataset.objectOrder=order;
-    el("fit-objects").disabled = !objectHits.length;
-    const invalidCrop=selectedObjects.some(object=>!object.validSize);
-    el("object-crop-error").textContent=invalidCrop?"截取框尺寸必须是三个有限正数；请修正后再导出配置。":"";
-    el("download-object-boxes").disabled=!selectedObjects.length||invalidCrop;
-    objects.forEach(object=>object.countNode.textContent=object.visible?"框内显示样本点 "+object.cropCount:"未选取");
-    root.dataset.objectCropPoints=String(objects.reduce((sum,object)=>sum+object.cropCount,0));
     const axisStart = project(state.center), axisLength = 0.16/state.zoom;
     ctx.strokeStyle=colors[5];ctx.fillStyle=colors[5];
-    ["X","Y","Z"].forEach((label,a) => { const end=project(state.center.map((v,i)=>v+(i===a?axisLength:0)));
+    ["X","Y","Z"].forEach((label,a) => {
+      if(plane && !plane.includes(label.toLowerCase()))return;
+      const end=project(state.center.map((v,i)=>v+(i===a?axisLength:0)));
       ctx.beginPath();ctx.moveTo(axisStart[0],axisStart[1]);ctx.lineTo(end[0],end[1]);ctx.stroke();ctx.fillText(label+" (m)",end[0]+4,end[1]-4);});
-    el("point-count").textContent="当前框保留 " + retained.toLocaleString() + " / " + visible.toLocaleString() + " 个显示点" +
-      (data.total_points>data.displayed_points ? "（抽样自 " + data.total_points.toLocaleString() + " 点）" : "");
-    el("point-count").dataset.retained=String(retained);el("point-count").dataset.visible=String(visible);
-    const warnings=[];
-    if(data.current_tcp&&!kept(...data.current_tcp))warnings.push(currentPositionLabel+" 在当前工作区/过滤框之外");
-    if(data.goal&&!kept(...data.goal))warnings.push("GT goal 在当前工作区/过滤框之外");
-    objectHits.forEach(({object}) => {if(!kept(...object.position))warnings.push(object.name+" 中心在当前工作区/过滤框之外");});
-    el("coverage").textContent=warnings.join("；");
-    canvas.setAttribute("aria-label","世界坐标点云，保留 "+retained+" / "+visible+" 个显示点。"+warnings.join("；"));
-    frame={width,height,hits,objectHits};root.dataset.renderWidth=String(width);root.dataset.renderHeight=String(height);root.dataset.ready="true";
-    root.dataset.viewYaw=String(state.yaw);root.dataset.viewPitch=String(state.pitch);root.dataset.viewZoom=String(state.zoom);
-    el("view-angle").textContent="水平 "+(state.yaw*180/Math.PI).toFixed(1)+"° · 俯仰 "+(state.pitch*180/Math.PI).toFixed(1)+"°";
-    if(parent!==window){
-      if(!viewerReady){viewerReady=true;parent.postMessage({type:"oht-preview-ready",sample_id:data.sample_id},"*");}
-      else publishViewerState();
-    }
+    return {width,height,hits,objectHits,right,up,scale};
   }
   el("box-select").addEventListener("change",()=>{state.selected=el("box-select").value;refreshInputs();schedule();});
   el("filter-enabled").checked=state.enabled;el("keep-enabled").checked=state.useKeep;
@@ -345,26 +411,55 @@
     });
     fit(bounds);
   });
-  root.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>{
-    const views={"3d":[-0.9,0.65],xy:[-Math.PI/2,Math.PI/2],xz:[-Math.PI/2,0],yz:[0,0]};
-    [state.yaw,state.pitch]=views[button.dataset.view];schedule();}));
+  viewButtons.forEach(button => button.addEventListener("click", () => {
+    state.viewMode = button.dataset.view;
+    if (state.viewMode !== "orthographic") [state.yaw,state.pitch] = views[state.viewMode];
+    schedule();
+  }));
   el("fit-box").addEventListener("click",()=>fit(currentBox()));
-  canvas.addEventListener("contextmenu",e=>e.preventDefault());
-  canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,travel:0,button:e.button};});
-  canvas.addEventListener("pointermove",e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.travel+=Math.abs(dx)+Math.abs(dy);
-    if(drag.button===2||e.shiftKey){state.pan[0]+=dx;state.pan[1]+=dy;}else{state.yaw-=dx*0.008;state.pitch=Math.max(-Math.PI/2,Math.min(Math.PI/2,state.pitch+dy*0.008));}
-    drag.x=e.clientX;drag.y=e.clientY;schedule();});
-  canvas.addEventListener("pointerup",e=>{if(drag&&drag.travel<4&&drag.button===0&&frame){const rect=canvas.getBoundingClientRect();
-    const x=Math.floor(e.clientX-rect.left),y=Math.floor(e.clientY-rect.top);let best=-1,distance=Infinity;
+  function pickPoint(frame,x,y) {
+    let best=-1,distance=Infinity;
     const objectHit=frame.objectHits.find(hit=>Math.hypot(hit.x-x,hit.y-y)<=8);
     if(objectHit){const object=objectHit.object;el("picked").textContent=object.name+" (object_"+object.index+") · world XYZ ["+
-      object.position.map(fmt).join(", ")+"] m · raw quaternion ["+object.quaternion.map(fmt).join(", ")+"] · "+(el("object-order").value||"顺序未确认");drag=null;return;}
+      object.position.map(fmt).join(", ")+"] m · raw quaternion ["+object.quaternion.map(fmt).join(", ")+"] · "+(el("object-order").value||"顺序未确认");return;}
     for(let dy=-6;dy<=6;dy++)for(let dx=-6;dx<=6;dx++){const xx=x+dx,yy=y+dy;if(xx<0||xx>=frame.width||yy<0||yy>=frame.height)continue;
       const hit=frame.hits[yy*frame.width+xx];if(hit>=0&&dx*dx+dy*dy<distance){best=hit;distance=dx*dx+dy*dy;}}
     el("picked").textContent=best<0?"此处没有显示点":data.cameras[cameraIds[best]].name+" · world XYZ ["+Array.from(xyz.subarray(best*3,best*3+3),fmt).join(", ")+"] m";
-    }drag=null;});
-  canvas.addEventListener("pointercancel",()=>drag=null);
-  canvas.addEventListener("wheel",e=>{e.preventDefault();state.zoom=Math.max(0.001,Math.min(10000,state.zoom*Math.exp(-e.deltaY*0.001)));schedule();},{passive:false});
+  }
+  for (const plot of plots) {
+    const {canvas,plane} = plot;
+    canvas.addEventListener("contextmenu",e=>e.preventDefault());
+    canvas.addEventListener("pointerdown",e=>{
+      canvas.setPointerCapture(e.pointerId);
+      drag={canvas,x:e.clientX,y:e.clientY,travel:0,button:e.button};
+    });
+    canvas.addEventListener("pointermove",e=>{
+      if(drag?.canvas!==canvas || !plot.frame)return;
+      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if(!dx&&!dy)return;
+      drag.travel+=Math.abs(dx)+Math.abs(dy);
+      if(plane){
+        const {right,up,scale}=plot.frame;
+        state.center=state.center.map((v,i)=>v+(dy*up[i]-dx*right[i])/scale);
+      }else if(drag.button===2||e.shiftKey){
+        state.pan[0]+=dx;state.pan[1]+=dy;
+      }else{
+        state.viewMode="3d";
+        state.yaw-=dx*0.008;
+        state.pitch=Math.max(-Math.PI/2,Math.min(Math.PI/2,state.pitch+dy*0.008));
+      }
+      drag.x=e.clientX;drag.y=e.clientY;schedule();
+    });
+    canvas.addEventListener("pointerup",e=>{
+      if(drag?.canvas===canvas && drag.travel<4 && drag.button===0 && plot.frame){
+        const rect=canvas.getBoundingClientRect();
+        pickPoint(plot.frame,Math.floor(e.clientX-rect.left),Math.floor(e.clientY-rect.top));
+      }
+      drag=null;
+    });
+    canvas.addEventListener("pointercancel",()=>drag=null);
+    canvas.addEventListener("wheel",e=>{e.preventDefault();state.zoom=Math.max(0.001,Math.min(10000,state.zoom*Math.exp(-e.deltaY*0.001)));schedule();},{passive:false});
+  }
   el("copy-yaml").addEventListener("click",async()=>{const field=el("yaml");field.select();
     try{if(navigator.clipboard)await navigator.clipboard.writeText(field.value);else if(!document.execCommand("copy"))throw Error();el("copy-status").textContent="已复制";}
     catch{el("copy-status").textContent="请在已选中的 YAML 文本上按 Ctrl/Cmd+C";}});
@@ -390,14 +485,16 @@
   const fullSceneBounds=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];
   for(let i=0;i<xyz.length;i+=3)for(let a=0;a<3;a++){fullSceneBounds[a]=Math.min(fullSceneBounds[a],xyz[i+a],state.scene[a]);fullSceneBounds[a+3]=Math.max(fullSceneBounds[a+3],xyz[i+a],state.scene[a+3]);}
   fit(fullSceneBounds);if(presets!==null)el("fit-objects").click();
-  new ResizeObserver(schedule).observe(canvas);window.addEventListener("resize",schedule);
+  const resize = new ResizeObserver(schedule);
+  plots.forEach(({canvas}) => resize.observe(canvas));
+  window.addEventListener("resize",schedule);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)schedule();});
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change",schedule);
   const displayIds=["show-objects","object-order","object-axis-length","cloud-opacity","color-mode","point-size","show-removed","show-object-boxes","only-object-clouds"];
   function publishViewerState(){
     if(parent===window)return;
     parent.postMessage({type:"oht-preview-state",sample_id:data.sample_id,applied:viewerApplied,state:{
-      view:{yaw:state.yaw,pitch:state.pitch,center:state.center.slice(),zoom:state.zoom,pan:state.pan.slice()},
+      view:{mode:state.viewMode,yaw:state.yaw,pitch:state.pitch,center:state.center.slice(),zoom:state.zoom,pan:state.pan.slice()},
       cameras:Object.fromEntries(data.cameras.map((camera,i)=>[camera.name,state.cameras[i]])),
       objects:objects.map(object=>({index:object.index,visible:object.visible,name:object.name,size:object.size.slice()})),
       roi:{scene:state.scene.slice(),keep:state.keep.slice(),excludes:state.excludes.map(box=>box.slice()),enabled:state.enabled,useKeep:state.useKeep,selected:state.selected},
@@ -410,7 +507,8 @@
     const message=event.data;
     if(parent===window||event.source!==parent||!message||message.sample_id!==data.sample_id)return;
     if(message.type==="oht-preview-command"){
-      if(["3d","xy","xz","yz"].includes(message.view))root.querySelector('[data-view="'+message.view+'"]').click();
+      const viewButton = viewButtons.find(button => button.dataset.view===message.view);
+      if(viewButton)viewButton.click();
       else if(message.view==="scene")el("restore-scene").click();
       else if(message.view==="fit"){
         if(el("only-object-clouds").checked&&!el("fit-objects").disabled)el("fit-objects").click();
@@ -418,12 +516,13 @@
       }
       // Parent controls must work even while this iframe is below the PNG.
       draw();
-      canvas.scrollIntoView({block:"center"});
+      canvas.parentElement.scrollIntoView({block:"center"});
       return;
     }
     if(message.type!=="oht-preview-apply"||!message.state)return;
     const saved=message.state,view=saved.view,roi=saved.roi;
     if(view&&Number.isFinite(view.yaw)&&Number.isFinite(view.pitch)&&Number.isFinite(view.zoom)&&view.zoom>0&&finiteArray(view.center,3)&&finiteArray(view.pan,2)){
+      state.viewMode=viewButtons.some(button => button.dataset.view===view.mode) ? view.mode : "3d";
       state.yaw=view.yaw;state.pitch=Math.max(-Math.PI/2,Math.min(Math.PI/2,view.pitch));
       state.zoom=Math.max(.001,Math.min(10000,view.zoom));state.center=view.center.slice();state.pan=view.pan.slice();
     }
