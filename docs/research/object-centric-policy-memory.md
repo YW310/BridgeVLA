@@ -1,5 +1,7 @@
 # Object-centric policy / memory 调研
 
+整场景 CAD、任务关键点与实时 RGB-D 的证据审查见[CAD 辅助 OCRR](cad-assisted-ocrr.md)。
+
 [文档索引](../README.md) · [整体设计](../design/role-relation-prior.md) · [Memory 方案](../design/role-relation-prior.md#object-centric-memory后续未实现)
 
 调研截止 **2026-09-29**。围绕 BridgeVLA 的角色预测、跨尺度继承、实例历史与闭环状态更新，核对原论文的方法、监督和实验边界；不是穷尽式综述，也未复现这些方法。下文区分论文事实、本项目代码事实与待验证设计推论。论文指标不直接横向排名。

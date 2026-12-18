@@ -738,7 +738,7 @@ svg {
     <p>架构、数据、对象与关系、Action chunk、训练、部署、评估与研究依据，收进同一本手册。</p>
     <p class="text-small">对象条件策略统一称为 Object-conditioned BridgeVLA；旧代号 O2 只保留在已有配置、接口与兼容链接中。Target/Reference 的角色含义与 NULL 契约不变。</p>
     <p class="text-small">将 docs、项目首页和 OHT 入口说明整理为连贯章节，而非按文件拼接。保留正文、命令与证据边界；新增图帮助理解数据和动作，不改变实现或验收结论。</p>
-    <p class="text-small" id="book-coverage">收录 23 份 Markdown，9 个主题分部，8 张新增图解，以及完整交互算法。固定浅色；图文离线可读；论文外链需联网，代码/配置链接需保留仓库目录。</p>
+    <p class="text-small" id="book-coverage">收录 24 份 Markdown，9 个主题分部，8 张新增图解，以及完整交互算法。固定浅色；图文离线可读；论文外链需联网，代码/配置链接需保留仓库目录。</p>
   </header>
 
   <div class="book-layout">
@@ -783,6 +783,7 @@ svg {
 </ul></details>
 <details open><summary><a href="#book-part-9">其他文档</a></summary><ul>
 <li><a href="#doc-docs-design-local-geometry-refinement">观测约束的局部几何动作精修</a></li>
+<li><a href="#doc-docs-research-cad-assisted-ocrr">CAD 辅助 OCRR 研究与实验设计</a></li>
 <li><a href="#doc-docs-slot-guided-sam3-action-draft">Slot-guided SAM3 action geometry contract</a></li>
 <li><a href="#doc-docs-slot-guided-sam3-offline">Slot-guided SAM3: runnable offline action experiments</a></li>
 <li><a href="#doc-docs-slot-guided-sam3-offline-validation">Offline implementation review</a></li>
@@ -1507,7 +1508,8 @@ K = 16，Hₑ = 4；物理前缀时长 = Hₑ × Δt</pre>
 <p>简化整体流程、符号与输入输出维度见<a href="#book-algorithm">交互算法总览（HTML）</a>，包含对象条件策略/anchor 和 OHT Action chunk；本文继续维护详细设计与研究边界。</p>
 <blockquote>
 <p>代码核对：2026-10-29。本文维护 RLBench 对象条件策略的设计与接口，并集中记录基于 OHT 已完成工作的研究动机。OHT 已实现模型与执行契约分别见<a href="#doc-docs-oht-training">训练与模型</a>、<a href="#doc-docs-oht-runtime">部署与回放</a>；下列候选方向是研究假设，未新增运行配置或模型能力。
-局部交互几何讨论更新：2026-10-30，见<a href="#doc-docs-design-role-relation-prior--精细操作角色身份与局部交互几何待验证">精细操作</a>。</p>
+局部交互几何讨论更新：2026-10-30，见<a href="#doc-docs-design-role-relation-prior--精细操作角色身份与局部交互几何待验证">精细操作</a>。
+CAD 辅助 OCRR 研究更新（2026-12-15）。见<a href="#doc-docs-design-role-relation-prior--cad-assisted-ocrr">设计摘要</a>和<a href="#doc-docs-research-cad-assisted-ocrr">文献审查与实验方案</a>。</p>
 </blockquote>
 <h4 id="doc-docs-design-role-relation-prior--研究动机与候选方向">研究动机与候选方向</h4>
 <p>更新：2026-10-29。这里回答现有结果支持什么研究问题；具体命令、损失和协议仍由 OHT 三份文档维护。</p>
@@ -1845,6 +1847,18 @@ GT site 体积、点投影 prior 与当前可见实例轮廓不同，role-map �
 <li>先固定角色身份、crop 与 checkpoint，对角色图轻度模糊/腐蚀/膨胀，并同步重算下游几何，报告 waypoint、旋转与闭环敏感性；这是输入扰动诊断，不替代重新训练的消融。再同预算比较局部特征读出，单列其计算开销。若边界改善但动作无收益，不继续堆叠分割模块。</li>
 </ul>
 <p>此处仅更新设计；局部交互几何分支尚未实现，也未证明能提升精细任务闭环。现有 replay 与配置不因此改变。</p>
+<p><a id="doc-docs-design-role-relation-prior--cad-assisted-ocrr"></a></p>
+<h5 id="doc-docs-design-role-relation-prior--cad-辅助-ocrr噪声下的关键部位精修待验证">CAD 辅助 OCRR：噪声下的关键部位精修（待验证）</h5>
+<p>核心问题是已有 CAD 能否改善噪声点云下的局部几何。对已知刚体，用可靠可见表面或工位基准配准 CAD，再将 CAD 的功能中心、轴线与安装面转到当前实物坐标系，提供带有效性的几何估计。功能区域查询可复用当前 T/R、预测关键点或末端候选。整场景 CAD 可在需要区分多部件时建立索引。见<a href="#doc-docs-research-cad-assisted-ocrr--cad-shape-prior">CAD 形状先验</a>。</p>
+<p>实测点云与 CAD 匹配后恢复孔位并完成真机装配已有直接先例。首轮以常规 CAD 配准为强对照，先测当前工位的工程增量。跨零件的研究主张需再以同样 CAD 和观测预算下的留出实验验证。见<a href="#doc-docs-research-cad-assisted-ocrr--文献审查">文献前例与研究判断</a>。</p>
+<p>固定治具优先用独立基准完成 CAD 到机器人基座的对齐。移动与被夹持零件使用当前估计位姿，保留抓取偏移和歧义。CAD 表面作为带来源的几何先验。可靠深度明确支持自由空间时，冲突的 CAD 假设需重新核对。缺深度和遮挡区保留未知。动作是否可以修正由任务公差、当前证据和执行门槛共同决定。</p>
+<p>首轮保留冻结策略，以现有预测提出候选，比较局部实测点云、观测补全和对齐 CAD。另用相同 CAD 比较稠密表面与显式部件关系，逐级用正确部件及独立实测位姿定位上游误差。逐帧和逐演示新增人工标注预算为零。使用工程配合、自动提取的几何候选与现有轨迹生成研究监督，人工精测用于评估及诊断。</p>
+<p>先在固定治具、已知功能部位和同一动作候选下做<a href="#doc-docs-research-cad-assisted-ocrr--local-cad-precision">局部 CAD 精修对照</a>。比较回放抽样深度、原生深度局部和经独立配准核验的 CAD，测轮相对轮毂的轴心与法向误差是否下降并进入实际装配公差。此结果用于判断是否继续做整场景自动查询。</p>
+<p>首选接口是<a href="#doc-docs-research-cad-assisted-ocrr--minimal-pose-refinement">在功能约束下最小修正原动作</a>。深度与 CAD 估计提供相同的部件几何，原候选在公差内时保持原值。超出公差时，仅在有观测支持的任务自由度内求有界修正。</p>
+<p>通用目标是<a href="#doc-docs-research-cad-assisted-ocrr--general-purpose-design">跨零件、工位与任务复用功能关系</a>。指令和当前阶段查询功能部位，CAD 或实测深度提供几何，插入、堆叠与挂取共用关系残差和动作修正接口。装轮提供实物精度诊断，后续按零件族、工位和操作留出验证迁移。</p>
+<p>RLBench 已有角色到 refine 投影的入口。OHT V4 的真实装轮 key 监督来自下一次夹爪开闭切换，先核对它与当前接触区域的关系，再决定如何接入。当前 CAD 分支、OHT 接口与真机收益均待验证。详细见<a href="#doc-docs-research-cad-assisted-ocrr">证据审查、数据边界和 OHT 实验</a>。</p>
+<p>近年顶会已有关键点引导的局部几何、强无 CAD 的重建与点云训练，以及独立的接触控制。因此首轮需要在相同预测候选与执行器下加入强局部观测对照，并将接触前精度与接触后完成分开测。冻结策略先测在线 CAD 的增量；后续训练再分离 CAD 关系监督与运行时检索。见<a href="#doc-docs-research-cad-assisted-ocrr--conference-trends">顶会趋势与论文定位</a>。</p>
+<p>CAD 在当前设计中提供部件几何，冻结动作精修用于工程验证。VLA 主线需要策略解码器消费当前部件关系；项目的 Object-Centric WAM 则需要学习动作后的未来物体关系。下一步先做关系条件 VLA，保留使用实际下发动作验证未来关系的接口。见<a href="#doc-docs-research-cad-assisted-ocrr--vla-world-model">与 VLA 和 World Model 的关系</a>。</p>
 <p><a id="doc-docs-design-role-relation-prior--本轮设计未实现"></a></p>
 <h4 id="doc-docs-design-role-relation-prior--角色预测与跨尺度调整">角色预测与跨尺度调整</h4>
 <h5 id="doc-docs-design-role-relation-prior--独立-slots--软-coarse-query当前优先对照">独立 slots + 软 coarse query（当前优先对照）</h5>
@@ -2239,7 +2253,7 @@ GT waypoint/crop teacher forcing 与推理预测 crop 的差距另行诊断；�
 </table>
 <p>object-centered scale 设上下界并依赖可信几何；spread 不能当完整 extent。NULL 不渲染，unknown 不强制裁剪。
 显式进展、pair search 与风险读出仅作有数据支持的后续实验，不进入本轮动作主线。</p>
-</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/design/role-relation-prior.md · SHA-256：39fe889916d8</p></details></article>
+</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/design/role-relation-prior.md · SHA-256：e327c0daacfe</p></details></article>
 </section>
 <section class="book-part" id="book-part-2"><h2>2 / 数据准备与几何</h2><a class="text-small" href="#handbook-home">↑ 全书目录</a>
 <article class="book-document" id="doc-docs-guides-replay"><header><h3 id="doc-docs-guides-replay--rlbench-raw--replay-独立生成">RLBench：从 raw demos 到动作 replay</h3><p class="doc-introduction">先建立可复用的基础动作数据，再考虑物体或角色增强；不要把源数据目录与输出目录混用。</p></header><nav class="doc-toc" aria-label="RLBench：从 raw demos 到动作 replay的章节"><ul></ul></nav><div class="doc-body"><blockquote>
@@ -7546,6 +7560,7 @@ test_oht_waypoint_executor 和 test_oht_policy_initialization；本页不将历�
 </section>
 <section class="book-part" id="book-part-5"><h2>5 / 研究依据与边界</h2><a class="text-small" href="#handbook-home">↑ 全书目录</a>
 <article class="book-document" id="doc-docs-research-object-centric-policy-memory"><header><h3 id="doc-docs-research-object-centric-policy-memory--object-centric-policy--memory-调研">相关工作：可以借鉴什么，不能推导什么</h3><p class="doc-introduction">保留原调研版本、监督前提与局限，不将论文方法或历史代码状态视为当前实验结论。</p></header><nav class="doc-toc" aria-label="相关工作：可以借鉴什么，不能推导什么的章节"><ul><li><a href="#doc-docs-research-object-centric-policy-memory--1-先明确需要解决的问题">1. 先明确需要解决的问题</a></li><li><a href="#doc-docs-research-object-centric-policy-memory--2-相关工作与适用条件">2. 相关工作与适用条件</a></li><li><a href="#doc-docs-research-object-centric-policy-memory--3-深读后影响设计的结论">3. 深读后影响设计的结论</a></li><li><a href="#doc-docs-research-object-centric-policy-memory--4-与当前代码和数据的差距">4. 与当前代码和数据的差距</a></li><li><a href="#doc-docs-research-object-centric-policy-memory--5-推荐的最小方案与后续-memory">5. 推荐的最小方案与后续 memory</a></li><li><a href="#doc-docs-research-object-centric-policy-memory--6-实验应怎样证明有效">6. 实验应怎样证明有效</a></li><li><a href="#doc-docs-research-object-centric-policy-memory--7-motivation-与创新主张">7. Motivation 与创新主张</a></li><li><a href="#doc-docs-research-object-centric-policy-memory--8-阅读与复现实验优先级">8. 阅读与复现实验优先级</a></li><li><a href="#doc-docs-research-object-centric-policy-memory--9-oht-连续轨迹与执行的相关工作边界">9. OHT 连续轨迹与执行的相关工作边界</a></li></ul></nav><div class="doc-body">
+<p>整场景 CAD、任务关键点与实时 RGB-D 的证据审查见<a href="#doc-docs-research-cad-assisted-ocrr">CAD 辅助 OCRR</a>。</p>
 <p>调研截止 <strong>2026-09-29</strong>。围绕 BridgeVLA 的角色预测、跨尺度继承、实例历史与闭环状态更新，核对原论文的方法、监督和实验边界；不是穷尽式综述，也未复现这些方法。下文区分论文事实、本项目代码事实与待验证设计推论。论文指标不直接横向排名。</p>
 <p>本项目实现对照于 2026-10-29 更新；本次未重新联网复核论文版本。当前优先实验已改为独立 slots + coarse 软提示，硬继承/有序 queries/局部 mask head 保留为分别验收的分支；不能将论文调研截止日期当成当前代码状态日期。</p>
 <h4 id="doc-docs-research-object-centric-policy-memory--1-先明确需要解决的问题">1. 先明确需要解决的问题</h4>
@@ -7858,7 +7873,7 @@ test_oht_waypoint_executor 和 test_oht_policy_initialization；本页不将历�
 </tbody>
 </table>
 <p>角色条件轨迹还需进一步检查 object-centric policies、Diffusion-EDFs/等变动作表示与 subgoal uncertainty 相关工作，才能确定可辩护的区别。对象位置变化实验应在物理有效场景中构造，不能把任意刚体增强的轨迹默认当作可执行示范。</p>
-</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/research/object-centric-policy-memory.md · SHA-256：a9c2ebc5db0d</p></details></article>
+</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/research/object-centric-policy-memory.md · SHA-256：85df5b96e287</p></details></article>
 </section>
 <section class="book-part" id="book-part-6"><h2>6 / 历史实验与发布记录</h2><a class="text-small" href="#handbook-home">↑ 全书目录</a>
 <article class="book-document" id="doc-docs-experiments-results"><header><h3>历史结果与发布记录</h3><p class="doc-introduction">以下是原始报告和历史记录，不替代当前配置、当前 checkpoint 的闭环验收。</p></header><nav class="doc-toc" aria-label="历史结果与发布记录的章节"><ul><li><a href="#doc-docs-experiments-results--原发布清单历史">原发布清单（历史）</a></li><li><a href="#doc-docs-experiments-results--原项目新闻历史">原项目新闻（历史）</a></li></ul></nav><div class="doc-body"><p><a id="doc-docs-experiments-results--experimental-results"></a></p>
@@ -9156,6 +9171,14 @@ prediction 和 internal slots 才是无 Oracle 的部署路线。研究设计文
 <td>方法依据、监督前提与适用边界</td>
 </tr>
 <tr>
+<td><a href="#doc-docs-research-cad-assisted-ocrr">CAD 辅助 OCRR</a></td>
+<td><a href="#doc-docs-research-cad-assisted-ocrr--general-purpose-design">跨零件与任务</a>、<a href="#doc-docs-research-cad-assisted-ocrr--vla-world-model">与 VLA/WAM 的关系</a>、<a href="#doc-docs-research-cad-assisted-ocrr--feasibility-evidence">OHT 可行性</a>及配对验证</td>
+</tr>
+<tr>
+<td><a href="research/cad-shape-prior-report.html">CAD 形状先验深度研究报告</a></td>
+<td><a href="research/cad-shape-prior-report.html#probe">50 帧实扫</a>、<a href="research/cad-shape-prior-report.html#probe-dropout">局部缺失实验</a>、<a href="research/cad-shape-prior-report.html#probe-run">复现报告结果</a>与 <a href="research/cad-shape-prior-report.html#usd-title">USD 数据迁移</a></td>
+</tr>
+<tr>
 <td><a href="#doc-docs-design-local-geometry-refinement">局部几何动作精修原型</a></td>
 <td>观测证据、离线缓存契约、合成验证与真实实验准入</td>
 </tr>
@@ -9170,13 +9193,14 @@ prediction 和 internal slots 才是无 Oracle 的部署路线。研究设计文
 <h4 id="doc-docs-readme--命令约定">命令约定</h4>
 <p>运行示例默认使用 Linux / Bash，从仓库根目录或指定目录执行。新终端需重新设置示例变量，并替换机器路径；带 <code>cd</code> 的独立示例从仓库根目录开始。各文档按主题维护一份命令，避免复制后产生分歧。</p>
 <p>仓库根目录运行 <code>python tools/check_docs.py</code> 可离线检查本地链接与章节锚点；它不执行示例或访问外部网站。</p>
-</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/README.md · SHA-256：a67a4c83776a</p></details></article>
+</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/README.md · SHA-256：df4d37e6e8c6</p></details></article>
 </section>
 <section class="book-part" id="book-part-9"><h2>9 / 其他文档</h2><a class="text-small" href="#handbook-home">↑ 全书目录</a>
 <article class="book-document" id="doc-docs-design-local-geometry-refinement"><header><h3 id="doc-docs-design-local-geometry-refinement--观测约束的局部几何动作精修">观测约束的局部几何动作精修</h3><p class="doc-introduction"></p></header><nav class="doc-toc" aria-label="观测约束的局部几何动作精修的章节"><ul><li><a href="#doc-docs-design-local-geometry-refinement--研究问题与当前交付">研究问题与当前交付</a></li><li><a href="#doc-docs-design-local-geometry-refinement--与-oht-action-chunk-共用的模块">与 OHT action chunk 共用的模块</a></li><li><a href="#doc-docs-design-local-geometry-refinement--几何与动作定义">几何与动作定义</a></li><li><a href="#doc-docs-design-local-geometry-refinement--缓存契约与防泄漏">缓存契约与防泄漏</a></li><li><a href="#doc-docs-design-local-geometry-refinement--可运行的合成验证">可运行的合成验证</a></li><li><a href="#doc-docs-design-local-geometry-refinement--本机软件验证记录">本机软件验证记录</a></li><li><a href="#doc-docs-design-local-geometry-refinement--真实实验顺序与退出条件">真实实验顺序与退出条件</a></li></ul></nav><div class="doc-body">
 <h4 id="doc-docs-design-local-geometry-refinement--研究问题与当前交付">研究问题与当前交付</h4>
 <p>目标是检验：原始 RGB-D 已观测到、但投影表示未充分保留的局部几何，是否能改善下一关键帧动作目标。基准模型完整保留原有 coarse-to-fine 预测。新分支以候选夹爪位姿定义交互区域，用几何证据预测小幅位姿修正。</p>
 <p>目前提供独立的 CPU 离线原型：几何场构建、零初始化精修头、缓存训练和未使用 episode 上的位姿误差评估。它未接入现有在线动作路径，未训练机器人数据，也未完成 CUDA/模拟器验收。合成缓存只用于验证软件链路，不能作为任务成功率证据。现有对象条件策略与 OHT chunk 的配置及动作路径不因本原型改变。</p>
+<p><a href="#doc-docs-research-cad-assisted-ocrr">CAD 辅助 OCRR</a>延续局部候选和观测证据契约，研究任务部位的实测深度缺失时，经过对齐的工程几何能否改善动作。原型缓存保持实测射线语义，CAD 假设及其来源由后续接口处理。</p>
 <table>
 <thead>
 <tr>
@@ -9378,7 +9402,550 @@ python tools/check_docs.py docs/design/local-geometry-refinement.md
 </table>
 <p>最终报告任务成功率、最终定位误差、非预期碰撞/卡滞和端到端延迟；同一任务初态、示范数与训练预算配对，使用多个训练 seed。离线位姿误差下降仅作为闭环准入证据。</p>
 <p>若同预算 RGB-D crop 等效，则该路线只支持工程改进；若只有理想深度有效，则优先处理传感器/标定；若精修只改善离线误差却不改善闭环，需检查分布偏移与执行器，而不是继续叠加重构网络。TSDF、局部坐标和残差头均不是单独的新贡献，论文需要建立观测状态保留与具体错误减少之间的证据。</p>
-</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/design/local-geometry-refinement.md · SHA-256：5e1e6c47d052</p></details></article>
+</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/design/local-geometry-refinement.md · SHA-256：1fe6334a467a</p></details></article>
+<article class="book-document" id="doc-docs-research-cad-assisted-ocrr"><header><h3 id="doc-docs-research-cad-assisted-ocrr--cad-辅助-ocrr-研究与实验设计">CAD 辅助 OCRR 研究与实验设计</h3><p class="doc-introduction"></p></header><nav class="doc-toc" aria-label="CAD 辅助 OCRR 研究与实验设计的章节"><ul><li><a href="#doc-docs-research-cad-assisted-ocrr--复现报告第-5-节">复现报告第 5 节</a></li><li><a href="#doc-docs-research-cad-assisted-ocrr--研究判断">研究判断</a></li><li><a href="#doc-docs-research-cad-assisted-ocrr--与-vlaworld-model-和-wam-的关系">与 VLA、World Model 和 WAM 的关系</a></li><li><a href="#doc-docs-research-cad-assisted-ocrr--可行性与证据强度">可行性与证据强度</a></li><li><a href="#doc-docs-research-cad-assisted-ocrr--文献审查">文献审查</a></li><li><a href="#doc-docs-research-cad-assisted-ocrr--20232026-顶会趋势与论文定位">2023–2026 顶会趋势与论文定位</a></li><li><a href="#doc-docs-research-cad-assisted-ocrr--项目已有信息和限制">项目已有信息和限制</a></li><li><a href="#doc-docs-research-cad-assisted-ocrr--方案设计">方案设计</a></li><li><a href="#doc-docs-research-cad-assisted-ocrr--标注预算与扩展性">标注预算与扩展性</a></li><li><a href="#doc-docs-research-cad-assisted-ocrr--首轮-oht-验证">首轮 OHT 验证</a></li></ul></nav><div class="doc-body">
+<p><a href="#doc-docs-design-role-relation-prior--cad-assisted-ocrr">对象条件策略主设计</a> · <a href="#doc-docs-design-local-geometry-refinement">局部几何精修原型</a> · <a href="#doc-docs-oht-data--真机装轮数据">真机装轮数据</a></p>
+<p><a href="research/cad-shape-prior-report.html">CAD 形状先验深度研究报告（HTML）</a>按证据强度区分了论文结论、项目离线实验与拟议实机验证，包含配准和误差传播公式、实验图表及<a href="research/cad-shape-prior-report.html#verdict">继续或停止研究的条件</a>。</p>
+<p><a href="research/cad-shape-prior-report.html#probe-sources">九个 CAD 的来源与实扫图</a> · <a href="research/cad-shape-prior-report.html#probe-models">逐模型与逐帧对照</a> · <a href="research/cad-shape-prior-report.html#probe-hole">孔轴误差与加噪结果</a> · <a href="research/cad-shape-prior-report.html#probe-run">实验数据下载</a> · <a href="../tools/ocrr_cranfield_probe.py">复跑脚本</a> · <a href="../tools/ocrr_cranfield_figures.py">绘图脚本</a></p>
+<p>本文中的 OCRR 指物体中心的关系表征与推理。核心动机是关键部位的点云质量会限制机器人操作精度，已有的零件 CAD 或整场景 CAD 提供额外的公制形状先验。研究先测这个先验能否提高局部几何与动作精度，再检验跨刚体零件、工位和操作的复用。固定 OHT 装轮用于实物精度与标定诊断。项目中已有对象条件策略和独立的观测几何精修原型，CAD 检索、配准和动作修正尚未接通。</p>
+<p><a href="#doc-docs-research-cad-assisted-ocrr--cad-shape-prior">CAD 形状先验</a> · <a href="#doc-docs-research-cad-assisted-ocrr--local-cad-precision">局部精度对照</a> · <a href="#doc-docs-research-cad-assisted-ocrr--general-purpose-design">跨零件与任务的设计</a> · <a href="#doc-docs-research-cad-assisted-ocrr--minimal-pose-refinement">最小位姿修正</a> · <a href="#doc-docs-research-cad-assisted-ocrr--vla-world-model">VLA 与 World Model</a> · <a href="#doc-docs-research-cad-assisted-ocrr--feasibility-evidence">可行性与证据</a> · <a href="#doc-docs-research-cad-assisted-ocrr--conference-trends">近年顶会趋势</a> · <a href="#doc-docs-research-cad-assisted-ocrr--标注预算与扩展性">标注预算与扩展性</a> · <a href="#doc-docs-research-cad-assisted-ocrr--首轮-oht-验证">首轮 OHT 验证</a></p>
+<h4 id="doc-docs-research-cad-assisted-ocrr--复现报告第-5-节">复现报告第 5 节</h4>
+<p>在 BridgeVLA 根目录运行下列 PowerShell 命令。当前工作区已经有对应的原始数据。换机器时可用独立 Python 3.12 环境并在命令末尾加 <code>--fetch</code> 获取缺少的输入，详见<a href="research/cad-shape-prior-report.html#probe-run">报告复现步骤</a>。</p>
+<pre><code class="language-powershell">.\.venv-oht\Scripts\python.exe tools/reproduce_ocrr_report.py tmp/ocrr-cranfield-20261218/datasets tmp/ocrr-report-verified
+</code></pre>
+<p><a href="../tools/reproduce_ocrr_report.py">一键复现入口</a>校验 109 个输入文件，重跑配准与删点实验，生成 6 张 SVG、3 份 CSV 和 <code>summary.json</code>。最后对照报告内嵌值核验每条记录。查看摘要中的 <code>compared</code>、<code>centroid_mm</code>、<code>visibility</code>、<code>plate</code> 和 <code>dropout</code> 分别核对一致性、质心偏差、可见面增益、孔轴误差和删点返回率。只验证已有结果可加 <code>--check-existing</code>。</p>
+<p>上述命令复算公开实扫，不依赖 USD。<a href="../tools/ocrr_usd_probe.py">另一个入口</a>可以把同一批估计器应用到同步的 USD 零件和 OHT 单视角点云。当前只验证了公开底板第 1 帧的格式转换一致性。实际 OHT 资产尚未包含，不能将其解释成新工位的结果。<a href="research/cad-shape-prior-report.html#usd-title">所需字段和坐标约定</a></p>
+<h4 id="doc-docs-research-cad-assisted-ocrr--研究判断">研究判断</h4>
+<p><strong>首要问题是任务相关的几何能否估得更准。</strong> 当接触区的点云边界不稳定或细节不足时，CAD 能提供孔径、轴线方向、安装面及部件内部的相对尺寸。当前实物观测确定这些几何在工位中的实际位姿。首轮从已知目标部位开始，在当前采集条件下比较原生深度、回放深度和 CAD 拟合。如果能改善接触前的相对误差和进入公差的比例，再扩展到预测操作位置查询 CAD，并用未见零件检验复用。 <a href="https://arxiv.org/html/2502.04531v2#S6">AnyPlace 实物失败分析</a> · <a href="https://arxiv.org/html/2312.02593v1">局部 CAD 配准</a></p>
+<p><strong>公开实扫给出的限制。</strong> 使用 <a href="https://www.mdpi.com/1424-8220/24/7/2142">Denayer 等发布的配对数据</a>，其中 Cranfield 六种装配件共 30 帧，ModelNet40 三种打印件共 20 帧。在已知零件、人工扰动参考位姿的条件下，从 CAD 点搜索实测点时，筛选可见面分别在 30/30 和 17/20 帧中降低了整件质心偏差。反向搜索时，全部 50 帧改善量的中位数仅约 0.02 mm。在同一底板的 5 帧扫描中，前一种方向的可见面方案只有 3 帧比完整 CAD 的孔心更接近参考。OHT 应保留实测点匹配完整 CAD 的强基线，分别用独立基准评估孔心和轴向。以上结果尚不能证明实际装配精度提升。<a href="research/cad-shape-prior-report.html#probe-cases">圆销与吉他的对照案例</a> · <a href="research/cad-shape-prior-report.html#fig-plate-metrics">底板的逐帧结果</a></p>
+<p><strong>局部缺失的补充对照。</strong> 在相同 5 帧的参考孔口窗口内人工删掉一侧点，直接拟合在 60 次中有 30 次返回估计，四种 CAD 配准各有 60 次返回。这里的 60 次由 5 帧、6 个初值和 2 个删点方向组成。CAD 组还使用外围观测，直接拟合有最少有效扇区要求，返回率不能解释为实际成功率。应在共同有解的子集比较偏差，并在全部回合计入无解与回退。<a href="research/cad-shape-prior-report.html#probe-dropout">图 11 与配对结果</a> · <a href="../tools/ocrr_plate_dropout.py">局部缺失脚本</a></p>
+<p>核心假设有三个。固定治具的首轮优先验证几何和动作两项，检索实验用于扩大到多候选场景。</p>
+<table>
+<thead>
+<tr>
+<th>假设</th>
+<th>最直接的检验</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>观测质量下降时，CAD 形状先验能降低任务部位的实际几何误差</td>
+<td>固定候选和输入观测，比较原生局部几何与观测加 CAD。用独立测量计算轴心、方向和相对位姿误差</td>
+</tr>
+<tr>
+<td>几何改善能转化为更准确的操作</td>
+<td>固定动作求解器、原候选和控制器，只换几何输入，测预接触公差内比例及实物结果</td>
+</tr>
+<tr>
+<td>几何先验带来的收益可复用到新零件和工位</td>
+<td>留出部件族、几何实例和工位。检验新 CAD 接入后的候选召回、相对误差与人工成本</td>
+</tr>
+</tbody>
+</table>
+<p>首轮使用冻结策略和固定治具，用来验证状态估计与几何精修。任务公差、传感器误差和接触反馈先独立核对。学习研究再分别检验关系条件能否改善 VLA，以及对动作结果的预测能否改善动作选择。</p>
+<p><a id="doc-docs-research-cad-assisted-ocrr--cad-shape-prior"></a></p>
+<h5 id="doc-docs-research-cad-assisted-ocrr--从可靠表面配准-cad恢复任务部位">从可靠表面配准 CAD，恢复任务部位</h5>
+<p>同一个刚体上，<strong>可观测的表面与难测的功能部位共享一个位姿</strong>。例如入口边缘的点云不足以直接拟合孔中心，但零件外轮廓和定位面仍有稳定观测。先用这些可靠区域估计模型到当前场景的刚体变换，再把 CAD 中的孔中心和轴线变换到现场坐标系。输出只需当前动作所用的几何量及其有效性。碰撞检查所用的真实场景观测继续保留。 <a href="https://arxiv.org/html/2312.02593v1">6DAPose 的局部可见表面配准</a></p>
+<table>
+<thead>
+<tr>
+<th>情形</th>
+<th>优先采用的几何估计</th>
+<th>需要核验的证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>固定治具，模型与实物版本已确认</td>
+<td>用独立工位基准确定 CAD 位姿，从模型读出邻近功能几何</td>
+<td>在目标附近用留出特征或独立测量核验，防止整条坐标链的系统偏差</td>
+</tr>
+<tr>
+<td>移动刚体，局部仍有可辨认的可靠表面</td>
+<td>粗初始化后，把实测可靠点与 CAD 的对应可见区域做稳健配准</td>
+<td>遮挡、无效深度及离群点屏蔽，跨视角检查残差，确认可观测的自由度</td>
+</tr>
+<tr>
+<td>深度支持不足，RGB 轮廓或多视角仍能区分姿态</td>
+<td>使用 CAD 渲染匹配或 RGB/RGB-D 位姿估计提供候选</td>
+<td>用独立视角或实测基准验证公制位置，保留对称与遮挡造成的多个候选</td>
+</tr>
+</tbody>
+</table>
+<p>首版采用统一的输出接口，例如功能中心、方向及可校验的误差范围。CAD 点和现有深度的来源分别记录。在配准时，用当前视角可见的 CAD 表面对齐实际看到的局部，而模型推断的遮挡面仅作为形状先验。若当前只看到一块缺少边界的平面，平面内平移和绕法向旋转可能仍无法确定。此时应保留多解或仅使用已验证的分量。用 CAD 几何生成更稠密的点云属于同一先验的一种表示，其配准可靠性仍以真实观测与独立验收为准。 <a href="https://proceedings.mlr.press/v205/labbe23a.html">MegaPose</a> · <a href="https://research.nvidia.com/labs/lpr/publication/wen2024fpose/">FoundationPose</a></p>
+<p>位姿估计的上界用独立测得的正确 CAD 位姿做诊断。若上界有收益、实际配准没有收益，瓶颈在定位、关联或坐标链。若上界也与原生深度表现相近，则现有任务的精度主要受其他环节限制，或该部位的实测几何已足够。只有实际配准在同条件下稳定提高公差内比例，才将 CAD 接入动作修正。固定同一个执行器，再测真机成功率。</p>
+<p><a id="doc-docs-research-cad-assisted-ocrr--local-cad-precision"></a></p>
+<h5 id="doc-docs-research-cad-assisted-ocrr--局部-cad-精修优先实验">局部 CAD 精修优先实验</h5>
+<p><strong>现有证据支持先做误差诊断。</strong> 点云看起来粗糙，可能来自传感器缺深度、回放降采样、跨相机外参或后续投影。OHT 的 <code>real_replay.py</code> 固定输出为 120×160，<code>FixedCamera.read_observation()</code> 用 <code>raw_depth[::self.sy, ::self.sx]</code> 直接抽取原生深度，并把零值标为无效。关键部位在原生帧中是否已有足够的数据、在抽样后损失了多少，本地尚未实测。 <a href="../finetune/OHT/data/real_replay.py#L23">回放尺寸</a> · <a href="../finetune/OHT/data/real_rgbd.py#L92">原生深度采样</a></p>
+<p><strong>应测的是轮相对轮毂的误差。</strong> 若两者都来自同一相机，且共用同一个错误的相机到基座变换，公共刚体误差会在两者的相对变换中抵消。若将其中一端换成用另一条坐标链得到的 CAD，原有抵消可能消失。例如在单轴上，轮与轮毂的估计均偏 +3 mm 时，估计的相对差值正确。换成无偏的 CAD 轮毂而继续用原来偏 +3 mm 的轮估计，关系就偏了 +3 mm。这个例子只说明相对估计中的公共误差，机器人基座下的执行目标仍需独立核验。两路相机融合、抓取更新或时序差异都可能使误差不再共享。 <a href="https://www.nist.gov/publications/improving-3d-vision-robot-registration-assembly-tasks">NIST 视觉与机器人配准</a></p>
+<pre><code class="language-text">base_from_hub   := 从轮毂坐标系到基座坐标系的变换
+base_from_wheel := 从轮坐标系到基座坐标系的变换
+hub_from_wheel  = inverse(base_from_hub) @ base_from_wheel
+两端同受公共配准误差 D 左乘时：
+inverse(D @ base_from_hub) @ (D @ base_from_wheel) = hub_from_wheel
+</code></pre>
+<p><strong>决定去留的对照使用同一批原生捕获帧、同一已知部位、固定轮侧估计和同一拟合/动作条件。</strong> 在不同独立初态下，从未用于配准的测量或工装得到轮—轮毂相对几何参考。CAD 坐标和同一组配准残差不作为评价真值。先测接触前的安装面内偏差、倾角和需要时的孔型相位，按实际工件公差统计通过比例和尾部误差。重复帧用来估计抖动，独立初态和跨批次测量用来估计偏差与稳定性。若参考测量的不确定性已经接近待区分的公差或两方案差距，该轮比较无法判定精度收益。</p>
+<table>
+<thead>
+<tr>
+<th>对照</th>
+<th>改动</th>
+<th>决策依据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>现有 120×160 深度，对同一局部做稳健拟合</td>
+<td>建立仓库现有观测分辨率下的误差</td>
+</tr>
+<tr>
+<td>B</td>
+<td>同一原生深度帧，保留局部全分辨率，用同一拟合器</td>
+<td>B 已稳定达到公差时，优先保留原生局部几何。B 对比 A 的收益归因于保留采样信息</td>
+</tr>
+<tr>
+<td>C</td>
+<td>保留相同轮侧估计，用部署可获得的工位基准或可靠可见表面配准 CAD，再取轮毂功能几何</td>
+<td>C 对比 B 测实际匹配与形状先验带来的精度增量</td>
+</tr>
+<tr>
+<td>D（诊断上界）</td>
+<td>用额外、独立测得的 CAD 位姿提供同样的轮毂功能几何</td>
+<td>D 对比 C 检验配准误差的影响，D 对比 B 检验当前任务可从 CAD 获得的潜在收益</td>
+</tr>
+</tbody>
+</table>
+<p>若 C 只让轨迹看起来更平滑，或只降低 CAD/点云对齐的拟合残差，仍需检查工件实际对准。若 D 达标且 C 未达标，优先改善实际匹配或标定。若连 D 也达不到公差，比较独立测得的相对姿态和实际跟踪，区分轮侧位姿、实物与模型的尺寸差异及执行误差。若预接触几何达标而实物仍无法就位，再查夹紧偏移、滑移和接触控制。随后以同一末段控制器验证就位率。 <a href="https://arxiv.org/html/2312.02593v1">实测配准案例</a> · <a href="https://www.roboticsproceedings.org/rss21/p060.html">接触装配证据</a></p>
+<p><a id="doc-docs-research-cad-assisted-ocrr--vla-world-model"></a></p>
+<h4 id="doc-docs-research-cad-assisted-ocrr--与-vlaworld-model-和-wam-的关系">与 VLA、World Model 和 WAM 的关系</h4>
+<p>当前 CAD 方案处在状态估计和动作后处理层。冻结的 BridgeVLA 提供候选，对齐后的 CAD 提供固定几何，求解器细化预对准位姿。这个实验能验证 CAD 是否提供可用的部件关系。要把研究主张放到 VLA 或 world model，需要检验下面各自的增量。</p>
+<table>
+<thead>
+<tr>
+<th>研究阶段</th>
+<th>输入和输出</th>
+<th>可以支持的结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CAD 状态估计与动作精修</strong></td>
+<td>当前观测、CAD 与冻结策略的候选 → 当前部件关系和修正动作</td>
+<td>测局部几何对当前状态及预接触目标的影响。相同模型下保留固定 CAD 规划和无 CAD 对照。</td>
+</tr>
+<tr>
+<td><strong>关系条件 VLA</strong></td>
+<td>RGB-D、语言、本体状态、当前部件关系与有效性 → 学习得到的下一动作或 EEF chunk</td>
+<td>让动作解码器实际消费由当前观测建立的关系，而非只在动作解码完成后修正。用相同 VLA 骨干、数据和训练预算比较有无关系条件，在相同执行器下检验任务选择、装配误差和成功率。</td>
+</tr>
+<tr>
+<td><strong>动作条件 World Model</strong></td>
+<td>当前关系状态、局部 CAD 几何、候选动作命令 → 执行该动作后的部件关系及不确定性</td>
+<td>对同一初态的多种候选动作预测不同后果，并用实测未来状态检查区分能力。进一步比较由该预测选动作与静态几何打分的闭环结果。</td>
+</tr>
+<tr>
+<td><strong>Object-Centric WAM</strong></td>
+<td>当前视觉、语言、本体和关系状态 → 联合学习动作与未来物体关系</td>
+<td>允许把未来关系监督作为辅助训练，再测运行时使用未来预测是否带来额外决策收益。联合预测可以用于 WAM 研究，要宣称能比较备选动作仍需验证动作条件下的结果。 <a href="https://arxiv.org/abs/2602.23814">GAP</a> · <a href="https://arxiv.org/abs/2603.16666">Fast-WAM 预印本</a></td>
+</tr>
+</tbody>
+</table>
+<h5 id="doc-docs-research-cad-assisted-ocrr--一个可检验的装轮例子">一个可检验的装轮例子</h5>
+<p>保留固定的 CAD 形状和名义配合，持续更新轮与轮毂之间的相对位姿、抓取后轮与夹爪的变换，以及各分量的观测有效性。当前关系描述轴心侧向偏移、轴向距离、轴线夹角，以及需要时的孔型相位。VLA 读取该状态，在同一任务指令下根据偏差选择对应的移动、旋转或重新观察动作。</p>
+<p>World model 的输入则包括候选动作。在相同的预插入初态，构造例如“继续轴向推进”和“先补偿侧向偏差再推进”两类可行候选。预测每种候选执行后的轮—轮毂残差，并在有可核实标签时估计是否保持夹持、是否就位及接触异常。用真实后续观察校验这些结果。首轮可以只预测未来的少数公制关系量，并用预测位姿移动局部 CAD 生成可视化。在可靠性未知时将预测分量标为不可用于决策。</p>
+<p>前接触阶段应与刚体运动学对照。给定目标 TCP 位姿和已验证的固定抓取变换，轮的运动可以直接计算。学习动力学的额外价值应体现在动作产生滑移、接触改变了预期运动，或模型能根据不同动作更准确地预测是否进入配合公差。候选闭环可先复用 VLA 生成结果，再用预测的关系进展与不确定性评分，真正执行仍经过现有约束检查。 <a href="https://arxiv.org/abs/2601.03782">PointWorld</a> · <a href="https://arxiv.org/abs/2610.23156">ORD-WM 预印本</a></p>
+<h5 id="doc-docs-research-cad-assisted-ocrr--数据与实验边界">数据与实验边界</h5>
+<p>OHT V4 的 <code>action_chunk</code> 标签是未来实测 TCP 与夹爪状态。现有数据说明把 raw action 用于审计，客户端会根据目标执行跟踪。训练命令条件模型前须核实控制接口、实际下发命令与动作时刻，并关联命令执行后的物体状态。只拿未来实测 TCP 当候选命令会混淆已实现的运动和事前想执行的控制。现有录像可先用于当前关系状态恢复和已记录轨迹上的未来关系预测；要验证动作选择，需收集同类初态下有区别的安全候选动作及各自后果，包含偏差、重观测与失败恢复。未来测量只用于监督和评估。 <a href="#doc-docs-oht-data--v4-时间与实测标签">OHT 数据契约</a> · <a href="#doc-docs-oht-training--chunk-使用当前-tcp-局部视图">OHT 未来状态与控制</a></p>
+<p>近期优先做<strong>关系条件 VLA</strong>。先确认 CAD 辅助估计的当前关系能够稳定测得，再在等预算下把关系作为 VLA 输入。World model 的第一项检验用同一关系表征比较保持当前状态、刚体运动学和学习预测，在已知实际下发动作的留出轨迹上报告预测误差。第二项检验固定候选生成器与执行器，比较静态几何打分和动力学预测打分，报告候选结果排序与真机成功率。只有在上述证据支持学习未来关系时，再扩展到联合预测动作、更长时间的交互结果或局部点云。CAD 版本和几何提取规则可复用，新增人工标签继续集中在固定评估集。</p>
+<p><a id="doc-docs-research-cad-assisted-ocrr--feasibility-evidence"></a></p>
+<h4 id="doc-docs-research-cad-assisted-ocrr--可行性与证据强度">可行性与证据强度</h4>
+<p><strong>有条件值得做。</strong> 最可信的首轮收益是，在治具已独立标定、CAD 与实物一致时，用 CAD 恢复目标安装面的轴心和方向，改善接触前的对准。现有证据还无法判断对准是否是 OHT 装轮的首要失败来源，也无法判断当前预测 key 能否触发正确的 CAD 查询。下面的判断基于可核实的依赖和已有验证范围，暂不给数值成功概率。</p>
+<table>
+<thead>
+<tr>
+<th>判断对象</th>
+<th>当前判断</th>
+<th>关键证据或待核实条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>固定治具的 CAD 几何能否用作预对准参考</td>
+<td><strong>有明确工程前例，OHT 条件待测</strong></td>
+<td>目标孔本身缺深度时，可由可靠的周边基准及对应 CAD 变换推算。需要确认零件版本、装配状态、实际基准、公制尺度与目标公差。CAD 和实测点云同时依赖同一错误外参时，它们相互吻合也可能一起偏离机器人基座。应使用独立测量验收。 <a href="https://arxiv.org/html/2312.02593v1">6DAPose</a> · <a href="#doc-docs-oht-data--划分与核验范围">OHT 标定记录</a></td>
+</tr>
+<tr>
+<td>现有 OHT key 能否直接查到功能部件</td>
+<td><strong>目前证据偏弱，优先验证</strong></td>
+<td>其监督是下一次夹爪开闭切换。20 段 pilot 的 3,938 个有 key 标签观测对应 38 个事件，目标相对当前观测的中位时距为 10.96 s。8 步短测的测试集有 61/104 个 key 预测越出工作区，平均位置误差 0.76 m。该结果只覆盖短测。应同时测固定工位 ROI、当前 RGB 部件提示以及策略热图的部件 Recall@K，再决定查询入口。 <a href="#doc-docs-oht-data--观测与监督">key 定义</a> · <a href="#doc-docs-oht-training--2026-11-27-单卡短测">短测</a></td>
+</tr>
+<tr>
+<td>装轮能否达到所需精度及真机完成率</td>
+<td><strong>现阶段无法判断</strong></td>
+<td>两台相机的 4.07 mm 和 1.55 mm 是各两次同会话留出测量的位置残差中位数。缺少跨日期、安装区域附近的误差尾部以及可引用的配合公差。本路线还需测抓取后轮在末端坐标系中的偏移、滑移与执行误差。有独立测量的目标几何，也需要实机验证接触和最终就位。 <a href="#doc-docs-oht-data--划分与核验范围">OHT 标定记录</a> · <a href="https://www.roboticsproceedings.org/rss21/p060.html">RSS 2025 接触装配</a></td>
+</tr>
+<tr>
+<td>整场景 CAD 能否低标注地扩展</td>
+<td><strong>装配层级和稳定的工件版本有利，合并网格与未知配合难度较高</strong></td>
+<td>导入已有工程配合可自动生成候选；几何相似并不能确定任务要用哪个实例。只对一套治具运行，能证明该工位可接入。跨版本、零件族和工位的人工接入率与候选召回需要独立评估。 <a href="https://arxiv.org/abs/2111.12772">JoinABLe</a></td>
+</tr>
+<tr>
+<td>能否成为有说服力的论文主张</td>
+<td><strong>可作为待检验假设，当前证据只支持开展试验</strong></td>
+<td>若在固定工位直接读取 CAD 目标加常规配准/控制就同样有效，适合定位为工程改进。若在相似部件、多工位或配合族留出中，任务查询提高召回，核验 CAD 后对准和成功率也超过强无 CAD 对照，才有证据把收益归到 CAD 辅助 OCRR。 <a href="https://arxiv.org/html/2502.04531v2">AnyPlace §5–6</a> · <a href="https://roboticsproceedings.org/rss22/p056.html">Robo3R</a></td>
+</tr>
+</tbody>
+</table>
+<h5 id="doc-docs-research-cad-assisted-ocrr--把失败原因拆开测">把失败原因拆开测</h5>
+<ol>
+<li><strong>先测几何上界。</strong> 在几个独立初态上使用已知正确的部件和独立测得的 CAD 对齐，固定动作候选和末段控制器，比较同一 ROI 的实测几何与实测加 CAD。记录安装面内偏差、轴线夹角及任务需要的孔型相位。用工件或夹具测得的公差评估误差下降是否增加进入允许区间的比例。从每次试验合成末端与工件的相对误差，估计其尾部并报告样本数，避免把几项中位数相加当作系统上界。</li>
+<li><strong>再查检索是否值得。</strong> 在同一配准、同一 CAD 和同一动作生成方式下，比较直接读取固定工位目标、当前 RGB/角色提示查询和策略 key 查询。训练和部署组用当前可获得的信号，正确件及实测位姿只作诊断。固定单目标上直接查找足以解决任务时，可通过改变目标指令、加入相似接口或换工位，检验任务查询有没有额外价值。</li>
+<li><strong>最后测执行。</strong> 先测无接触预装配位置是否进入允许范围，再做实物就位。若接触前已进入公差但完成率仍低，重点排查夹持滑移、接触控制和终态判定。若真值对齐能改善而实际对齐不能，优先修校准和实例位姿。优先比较同预算多视角或局部重建，区分局部深度缺失、整体坐标偏移与对象选错。 <a href="#doc-docs-design-role-relation-prior--真机执行前置条件">真机执行前置条件</a> · <a href="https://elib.dlr.de/67020/">装轮实时控制研究</a></li>
+</ol>
+<p><strong>当前优先级。</strong> 先做固定治具的对准上界与三种查询入口对照，再按实测结果决定是否投入自动零件关系学习。若当前观测就能稳定拟合安装几何，或 CAD 真值位姿也无法改善预对准，就调低 CAD 的优先级。若只在一种已知治具上验证有效，按该适用范围报告。若跨零件和工位均获益，再检验自动接入覆盖率、人工工时和故障率随资产规模增长的变化。</p>
+<p>本次仅从仓库文档核对 OHT 数字，当前工作区没有文档所指的原始短测日志和全量 replay 路径。此处未独立复测标定、装轮公差或机器人结果，也未获得与实物做过版本匹配的 CAD。</p>
+<h4 id="doc-docs-research-cad-assisted-ocrr--文献审查">文献审查</h4>
+<p>以 <code>CAD/mesh template</code>、<code>RGB-D/point cloud</code>、<code>functional keypoint/mating frame</code>、<code>robotic assembly</code> 和 <code>object-centric</code> 及其组合进行检索，并沿相关论文追溯。优先核对正式出版记录、方法部分、实验输入、指标和失败案例。每篇按 CAD 是否在推理中参与、关键点承担的任务、评估是否到真机动作来判断。下表是聚焦的技术综述，未对各论文的结果作跨数据集定量汇总。</p>
+<table>
+<thead>
+<tr>
+<th>论文与出处</th>
+<th>运行时几何与关键点</th>
+<th>实验证据与可复用部分</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Assembly task execution using visual 3D surface reconstruction: An integrated approach to parts mating</strong>，Nigro 等，Robotics and Computer-Integrated Manufacturing，2023</td>
+<td>用低成本 RGB-D 的多视角点云重建工件表面，再与已知 CAD 配准以估计目标孔位和倾角</td>
+<td>在实际工业件上验证插入，使用接触搜索和柔顺控制处理剩余误差。它是已有 CAD 从可靠表面恢复功能几何并用于真机操作的直接前例。 <a href="https://www.sciencedirect.com/science/article/pii/S0736584522002010">论文</a> · <a href="https://iris.unibas.it/handle/11563/162786">作者机构记录</a></td>
+</tr>
+<tr>
+<td><strong>Vision-enhanced Peg-in-Hole for automotive body parts using semantic image segmentation and object detection</strong>，Sileo 等，Engineering Applications of Artificial Intelligence，2024</td>
+<td>延续实测点云与 CAD 匹配，加入背景分割和基于 CNN 的孔位检测，末段再进行接触搜索</td>
+<td>作者报告其工位的成功率由 84.5% 升到 99.0%。对照组也使用配准，差异对应新增分割和孔位检测的组合。可借鉴其系统对照，CAD 本身的边际效果需独立验证。 <a href="https://iris.unibas.it/handle/11563/173884">作者机构开放论文</a></td>
+</tr>
+<tr>
+<td><strong>AnyPlace</strong>，CoRL 2025</td>
+<td>VLM 从 RGB 提议粗放置点，按点裁出局部 RGB-D 点云，基于局部点云细化摆放位姿</td>
+<td>真机有系统定量试验和更广的演示。论文记录的插入失败涉及孔口深度噪声和边界模糊。最适合作为固定候选下的局部观测基线。论文第 3.2、5.1、6 节 <a href="https://proceedings.mlr.press/v305/zhao25b.html">PMLR</a> · <a href="https://arxiv.org/html/2502.04531v2">正文</a></td>
+</tr>
+<tr>
+<td><strong>Learning to Assemble: Estimating 6D Poses for Robotic Object-Object Manipulation</strong>，IEEE RA-L 2020，DOI <code>10.1109/LRA.2020.2967325</code></td>
+<td>把物体要连接的局部模板作为位姿目标，例如定位嵌在周边结构中的接口。数据提供模板网格、真实 RGB-D 和目标位姿</td>
+<td>最接近“整场景中的功能区域定位”这一问题定义。项目材料提供真实图像上的位姿评估依据。 <a href="https://ait.ethz.ch/template6d">ETH 项目与出版记录</a> · <a href="https://github.com/stevsics/assembly_6d_pose">数据接口</a></td>
+</tr>
+<tr>
+<td><strong>6D Assembly Pose Estimation by Point Cloud Registration for Robot Manipulation</strong>，IEEE CASE 2024，DOI <code>10.1109/CASE59546.2024.10711374</code></td>
+<td>从语义 ROI 取实测局部表面，与 CAD 导出的可见表面点云配准，计算装配目标位姿</td>
+<td>齿轮仿真有定量评估。柴油机摇臂实物案例用近似 CAD、40 张人工标注训练 ROI，结果用可视检查验收。适合作为配准基线，实物案例提供可行性演示。 <a href="https://researchportal.tuni.fi/en/publications/6d-assembly-pose-estimation-by-point-cloud-registration-for-robot/">正式记录</a> · <a href="https://arxiv.org/html/2312.02593v1">正文</a></td>
+</tr>
+<tr>
+<td><strong>Learning Pose Estimation for High-Precision Robotic Assembly Using Simulated Depth Images</strong>，Litvak 等，ICRA 2019</td>
+<td>用零件 CAD 批量渲染深度训练检测、位姿估计与细化，真机使用末端附近的深度相机。处理近对称与完全对称</td>
+<td>完成 Siemens Challenge 的实物装配。论文报告在其工位平均误差 2.16 mm、0.64°，装配成功率 91%。支持低人工生成几何监督与真机构建，数值只适用于其任务设置。 <a href="https://cris.bgu.ac.il/en/publications/learning-pose-estimation-for-high-precision-robotic-assembly-usin/">正式记录</a> · <a href="https://arxiv.org/abs/1809.10699">论文</a></td>
+</tr>
+<tr>
+<td><strong>On CAD Informed Adaptive Robotic Assembly</strong>，IROS 2022</td>
+<td>在 CAD 工具中记录装配意图，生成工作指令。基于 CAD 的仿真数据训练感知，在线相机支持零件识别与操作</td>
+<td>双机器人实物装配。证明 CAD 可同时支持流程和感知。工作流使用已工程化的装配意图，适合作为已知工位部署的参照。 <a href="https://ieeexplore.ieee.org/abstract/document/9982242">IEEE</a> · <a href="https://arxiv.org/abs/2208.01773">论文</a> · <a href="https://www.research.autodesk.com/blog/driving-robotic-assembly-using-cad-data/">实物流程</a></td>
+</tr>
+<tr>
+<td><strong>OmniManip</strong>，CVPR 2025</td>
+<td>在主动件与被动件的局部坐标系中定义交互点和方向，单视图生成物体网格，跟踪 6D 位姿并优化末端动作</td>
+<td>含 12 个真机任务。适合复用部件关系和执行架构，论文的网格来源是生成模型。 <a href="https://ieeexplore.ieee.org/abstract/document/11095109">IEEE</a> · <a href="https://arxiv.org/html/2501.03841v1">正文</a></td>
+</tr>
+<tr>
+<td><strong>R-NDF</strong>，CoRL 2022，PMLR 2023</td>
+<td>从示范和点云学习可跨实例定位的功能坐标系。使用一个已标注的 3D 关键点初始化对应关系</td>
+<td>三类多物体关系任务验证到真机。支持“约束局部功能坐标系”这一设计，也给出极少量人工如何用于任务定义的参照。 <a href="https://proceedings.mlr.press/v205/simeonov23a.html">PMLR</a></td>
+</tr>
+<tr>
+<td><strong>kPAM-SC</strong></td>
+<td>语义关键点表达任务几何，点云或补全网格提供物理可行性信息</td>
+<td>适合把观测补全作为无工程 CAD 的几何对照，并复用相同的下游关系与碰撞规则。 <a href="https://arxiv.org/abs/1909.06980">论文</a></td>
+</tr>
+<tr>
+<td><strong>JoinABLe</strong>，CVPR 2022</td>
+<td>对原生 CAD 几何及其装配配合做实体与相对变换预测，复用已有设计监督</td>
+<td>支持自动组织 CAD 配合候选。验证范围是数字装配，真实工位的零件绑定、配准和执行需要独立实测。 <a href="https://arxiv.org/abs/2111.12772">论文</a> · <a href="https://github.com/AutodeskAILab/Fusion360GalleryDataset/blob/master/docs/assembly_joint.md">装配数据说明</a></td>
+</tr>
+<tr>
+<td><strong>PVRA</strong>，2026 年作者预印本</td>
+<td>RGB-D 点云判断装配角色，并用来自 CAD 的固定 3D 几何点恢复装配前后位姿</td>
+<td>Nema17 合成装配数据上验证。可参考角色分割、候选失败统计和位姿基线，不能由此推断其抗真实深度退化或真机执行表现。 <a href="https://arxiv.org/html/2608.19968v1">论文 `4–5</a></td>
+</tr>
+<tr>
+<td><strong>SketchMate</strong>，2026 年预印本</td>
+<td>运行时由多视角深度测量两侧配合坐标系。CAD 几何用于仿真和真值对照</td>
+<td>结果来自仿真和精确深度。可参考如何构造轴向、法向及带键相位，以及近看后修正策略。 <a href="https://arxiv.org/html/2610.41844v1">方法与局限</a></td>
+</tr>
+</tbody>
+</table>
+<p><strong>分模块补充。</strong> Clio 和 SayPlan 支持按任务和层级缩小场景查询范围。FoundationPose 可作为已知网格的 RGB-D 位姿估计与跟踪对照，MegaPose 的实现提供 RGB 和 RGB-D 检查点。BOP 工业数据可用于单独检查配准、遮挡和对称误差，操作是否成功需用实机实验判定。 <a href="https://arxiv.org/abs/2404.13696">Clio</a> · <a href="https://arxiv.org/abs/2307.06135">SayPlan</a> · <a href="https://arxiv.org/abs/2312.08344">FoundationPose</a> · <a href="https://proceedings.mlr.press/v205/labbe23a.html">MegaPose</a> · <a href="https://github.com/megapose6d/megapose6d#model-zoo">MegaPose 模型说明</a> · <a href="https://bop.felk.cvut.cz/tasks/">BOP 评估</a></p>
+<p><strong>低标注和装轮的补充证据。</strong> 6IMPOSE 用扫描网格渲染带位姿与关键点监督的 RGB-D，在真机上验证了抓取。KETO 用交互结果学习工具点云中的任务关键点。模仿学习的数据扩展研究将物体、环境与演示数作为独立变量。DLR 装轮工作则说明工位感知、延迟补偿和执行也是独立的技术问题。 <a href="https://www.frontiersin.org/journals/robotics-and-ai/articles/10.3389/frobt.2023.1176492/full">6IMPOSE</a> · <a href="https://arxiv.org/abs/1910.11977">KETO</a> · <a href="https://arxiv.org/abs/2410.18647">Data Scaling Laws</a> · <a href="https://elib.dlr.de/67020/">DLR 装轮研究</a></p>
+<p><strong>文献给出的研究边界。</strong> 从实测点云对齐已有 CAD、读取孔位和轴线，再用于实物装配已有直接前例。局部点查询、功能坐标系和 CAD 生成监督也已有先例。工程可行性由 OHT 工位的独立测量判断。论文的增量应来自量化 CAD 在当前观测质量下的贡献，并在同样获得 CAD 的传统配准基线面前证实新增方法的收益。可研究的差异包括在相同或更少的观测预算下，跨零件稳定识别出真正与当前操作有关、且可由实测证据核验的局部几何。PVRA 和 SketchMate 的仿真证据按各自验证范围引用。 <a href="https://iris.unibas.it/handle/11563/162786">Nigro 等</a> · <a href="https://iris.unibas.it/handle/11563/173884">Sileo 等</a></p>
+<p><strong>待核对题录。</strong> CAD2Real 与研究主题直接相关，本次只可核实 IEEE 题录，方法和实验条件仍待全文核对。 <a href="https://ieeexplore.ieee.org/abstract/document/11676040/">IEEE 题录</a></p>
+<p><a id="doc-docs-research-cad-assisted-ocrr--conference-trends"></a></p>
+<h4 id="doc-docs-research-cad-assisted-ocrr--20232026-顶会趋势与论文定位">2023–2026 顶会趋势与论文定位</h4>
+<p>下表选取与方案直接相关的 CoRL、RSS、CVPR、NeurIPS、ICLR 和 ICML 主会论文，优先引用正式论文集。趋势指这组工作的技术变化，未统计各方向在会议中的发文占比。各论文的任务、传感器和成功判据不同，表内结论按各自实验条件解读。</p>
+<table>
+<thead>
+<tr>
+<th>近年的研究动向</th>
+<th>代表论文及证据</th>
+<th>对本项目的影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>从整景点云读出局部动作，再把部件关系显式化。</strong></td>
+<td>CoRL 2023 的 M2T2 从原始场景点云预测接触和抓取/放置动作。RSS 2024 的 RVT-2 展示多视图策略可在少量示范下完成真机插接。CoRL 2025 的 AnyPlace 以粗点裁剪局部点云，CVPR 2025 的 OmniManip 在对象坐标系中用点和方向闭环执行。 <a href="https://proceedings.mlr.press/v229/yuan23a.html">M2T2</a> · <a href="https://www.roboticsproceedings.org/rss20/p055.html">RVT-2</a> · <a href="https://proceedings.mlr.press/v305/zhao25b.html">AnyPlace</a> · <a href="https://ieeexplore.ieee.org/abstract/document/11095109">OmniManip</a></td>
+<td>增加局部点、热图或对象 token 已有成熟先例。应比较相同粗点下，明确到部件的配合轴、法向和相位能否改善实际动作。</td>
+</tr>
+<tr>
+<td><strong>稀疏空间坐标和关系进入预训练与动作预测。</strong></td>
+<td>NeurIPS 2025 的 BridgeVLA 对齐多视图投影和动作位置热图，SoFar 使用语言表述物体功能朝向。CoRL 2025 的 3DS-VLA 用序列空间约束指导末端预测。RSS 2026 的 Pose-VLA 将空间位姿预训练与具体机器人动作对齐分阶段。 <a href="https://proceedings.neurips.cc/paper_files/paper/2025/hash/5c1a8aa04c1a2cf5013f28831870dafa-Abstract-Conference.html">BridgeVLA</a> · <a href="https://proceedings.neurips.cc/paper_files/paper/2025/hash/6ea83df350753236215cbf2fe9716eca-Abstract-Conference.html">SoFar</a> · <a href="https://proceedings.mlr.press/v305/li25g.html">3DS-VLA</a> · <a href="https://www.roboticsproceedings.org/rss22/p145.html">Pose-VLA</a></td>
+<td>第一版复用现有热图做检索。若探索训练，优先在有有效部件证据的样本上，用相对位姿或受约束的自由度做监督，保留对称等价和未知标记。</td>
+</tr>
+<tr>
+<td><strong>对深度退化的改进已经有较强的无 CAD 路线。</strong></td>
+<td>NeurIPS 2025 的 PointMapPolicy 融合结构化点图与 RGB。ICML 2026 的 Any3D-VLA 混合传感器、仿真和模型估计点云训练。RSS 2026 的 Robo3R 用 RGB 和机器人状态恢复米制三维几何，并在操作相关下游任务中评估。 <a href="https://proceedings.neurips.cc/paper_files/paper/2025/hash/eacc8ae341d15d2c13c02fef88189db3-Abstract-Conference.html">PointMapPolicy</a> · <a href="https://proceedings.mlr.press/v306/fan26b.html">Any3D-VLA</a> · <a href="https://roboticsproceedings.org/rss22/p056.html">Robo3R</a></td>
+<td>比较对象应包括观测重建或补全、相同视角与预算下的更强点云基线。CAD 的优势待检验于局部表面确实缺失、外观退化，以及实际公差小于通用几何估计误差的情形。</td>
+</tr>
+<tr>
+<td><strong>数据规模越来越强调资产多样性和自动生成。</strong></td>
+<td>ICLR 2025 的数据扩展研究把场景、对象和每种对象的演示数分开，发现其任务上的泛化更受多样性影响。RSS 2024 的 AutoMate 在多种配合几何上训练装配策略。CVPR 2026 的 AffordGen 通过网格间功能关键点对应，将少量原始演示迁移到不同对象。 <a href="https://proceedings.iclr.cc/paper_files/paper/2025/hash/88b7b2c896506daabc8d3fd587055167-Abstract-Conference.html">Data Scaling Laws</a> · <a href="https://roboticsproceedings.org/rss20/p064.html">AutoMate</a> · <a href="https://jiaweiz9.github.io/AffordGen-release/">AffordGen</a></td>
+<td>把共享功能关系和参数化几何作为扩展单位，优先增加独立零件族与工位。在固定真人演示预算下报告新增 CAD 处理工时和覆盖率；同一 CAD 的多个渲染视角计为一个资产。</td>
+</tr>
+<tr>
+<td><strong>高精度装配区分感知、接触修正和任务完成。</strong></td>
+<td>CoRL 2025 的 Fabrica 将全局装配规划与实机接触控制结合。RSS 2025 的不确定性装配工作用接触与柔顺定位孔并细化插入。CVPR 2026 的 AssemblyBench 强调轨迹物理可行性，其评估来自仿真。RSS 2026 的 Semantic Contact Fields 将视觉语义与接触估计用于工具操作。 <a href="https://proceedings.mlr.press/v305/tian25a.html">Fabrica</a> · <a href="https://www.roboticsproceedings.org/rss21/p060.html">RSS 2025 插接</a> · <a href="https://arxiv.org/abs/2605.12845">AssemblyBench</a> · <a href="https://roboticsproceedings.org/rss22/p004.html">Semantic Contact Fields</a></td>
+<td>首要实验固定相同的末段控制器和接触反馈，验证 CAD 是否改善进入容差区的概率。分开报告接触前对准、首次成功、接触后的纠正和最终成功，能够区分几何估计与控制器的贡献。</td>
+</tr>
+<tr>
+<td><strong>部分工作把几何从观测扩展到动作结果预测。</strong></td>
+<td>CVPR 2026 的 PointWorld 预测动作条件下的 3D 点流并用于模型预测控制。同届 GAP 联合预测双臂动作块和未来几何表示。 <a href="https://point-world.github.io/">PointWorld</a> · <a href="https://arxiv.org/abs/2602.23814">GAP</a></td>
+<td>后续若对准已可靠但装轮仍在接触后失败，才测试动作条件下的轮—工位关系残差预测。先比较当前状态下的短程闭环修正，避免用未来场景预测掩盖配准或夹持误差。</td>
+</tr>
+</tbody>
+</table>
+<h5 id="doc-docs-research-cad-assisted-ocrr--论文主张与关键对照">论文主张与关键对照</h5>
+<p><strong>立项与论文主张。</strong> 先做工程验证，在当前观测下用同一候选和控制器比较原生深度拟合、常规 CAD 配准及独立测得的 CAD 位姿上界。原生观测已满足公差时，CAD 的精度价值有限。常规 CAD 已解决单工位问题时，可保留为工程方案。若继续做研究，须在相同 CAD、初始位姿、相机视角和末段控制条件下检验新增的任务部位检索与观测核验，是否在留出零件或较低观测预算下进一步提高正确部件召回、预对准公差内比例或真机成功率。论文主张以实际验证的改善为准。 <a href="https://proceedings.mlr.press/v305/zhao25b.html">局部深度基线 AnyPlace</a> · <a href="https://iris.unibas.it/handle/11563/162786">传统 CAD 与装配先例</a></p>
+<p><strong>最可能被质疑的三种替代解释。</strong> 候选位置已经足够好，收益只是原动作策略的局部放大。给常规方法同样的 CAD 和配准机会也能得到相同收益。提高输入几何质量或使用相同的柔顺控制就能消除差距。主实验应同场景比较局部观测/重建、同样 CAD 的稠密配准、关键点查询后的 CAD 功能关系，以及 CAD 关系独立规划。在同一候选集合上改变深度质量和 CAD 对齐误差，报告所有尝试的成功率和错误接受率。</p>
+<p><strong>训练监督与运行时查询分开评估。</strong> 冻结策略的首轮只测运行时查询。如果结果支持进一步训练，再运行下表。各组使用相同真人演示划分、动作控制器和验证预算。训练对照记录额外合成数据、训练计算量与生成成本，并让在线 CAD 组用同等可获得的工位资产。</p>
+<table>
+<thead>
+<tr>
+<th>CAD 用在训练时的关系监督</th>
+<th>测试时只用真机观测</th>
+<th>测试时按关键点查询并核验局部 CAD</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>无</td>
+<td>相同策略基准</td>
+<td>冻结策略上的在线 CAD 增量</td>
+</tr>
+<tr>
+<td>有</td>
+<td>几何监督能否迁移到无 CAD 部署</td>
+<td>训练监督和在线 CAD 是否产生额外收益</td>
+</tr>
+</tbody>
+</table>
+<p><strong>将可迁移性和成本一起报告。</strong> 同一工位换摆放只检验局部鲁棒性；新工位和新零件族需要分别留出。正文应区分新实例自带 CAD、CAD 缺失和 CAD 版本不匹配，并比较何时能有效用 CAD、何时需要复核。若研究目前只覆盖一种轮和一个治具，可报告该条件下的配对结果。若要支持方法可扩展，增加独立资产族和新的工位或任务，画出成功率随演示数及新增资产处理工时的曲线。</p>
+<h4 id="doc-docs-research-cad-assisted-ocrr--项目已有信息和限制">项目已有信息和限制</h4>
+<table>
+<thead>
+<tr>
+<th>已有入口</th>
+<th>对本方案的含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RLBench 对象条件策略的 T/R queries、传播到 refine 的角色响应，以及完整 BridgeVLA 动作预测</td>
+<td>角色给出操作物和参考对象线索，最终 waypoint 是预测末端目标。两者可并用来查候选，末端 waypoint 可能在物体表面前方。<a href="#doc-docs-design-role-relation-prior--当前实现与数据契约">当前角色契约</a> · <a href="https://bridgevla.github.io/home_page.html">BridgeVLA 官方方法</a></td>
+</tr>
+<tr>
+<td>观测几何精修原型中的相机射线、近表面证据、未知区域及冻结候选位姿</td>
+<td>可以用来实现对渲染 CAD 的实测支持与冲突判定。现有缓存、证据网格和训练头为独立 CPU 离线原型。 <a href="#doc-docs-design-local-geometry-refinement">原型与缓存</a></td>
+</tr>
+<tr>
+<td>OHT <code>assemble_wheel</code> 的两路固定相机、UR Base 下的 RGB-D 和实测位姿轨迹</td>
+<td>有回放诊断基础。现有 key 的监督是同一状态段内下一次夹爪开闭切换，离接触可能有较长时间。CAD 检索需同时检查候选动作阶段、当前 TCP 与部件支持。 <a href="#doc-docs-oht-data--观测与监督">真机观测与监督</a></td>
+</tr>
+<tr>
+<td>OHT 真机数据的参考轨迹归并、相机标定记录和 8 步短测</td>
+<td>真机留出须沿用来源与助控参考分组。两固定相机同会话留出标定位置残差的中位数分别为 4.07 mm、1.55 mm，跨日期绝对定位仍需独立确认。既有真机短测只提供开环信息。 <a href="#doc-docs-oht-data--划分与核验范围">数据与划分</a> · <a href="#doc-docs-oht-training--2026-11-27-单卡短测">单卡短测</a></td>
+</tr>
+</tbody>
+</table>
+<p>当前 V4 chunk 使用 baseline+EEF，尚未接入 RLBench 的角色路径。先用离线冻结预测分析 CAD 查找与动作修正的价值。若选择 OHT 做闭环，需单独建立当前观测到执行边界的数据接口并验收。专家下一关键帧、模拟器 ID/GT T/R 和未来成功标志只进入训练监督或离线诊断。 <a href="#doc-docs-reference-code-map--oht-数据连续轨迹与部署">代码索引</a> · <a href="#doc-docs-design-local-geometry-refinement--缓存契约与防泄漏">现有防泄漏契约</a></p>
+<h4 id="doc-docs-research-cad-assisted-ocrr--方案设计">方案设计</h4>
+<p><a id="doc-docs-research-cad-assisted-ocrr--general-purpose-design"></a></p>
+<h5 id="doc-docs-research-cad-assisted-ocrr--跨零件与任务的功能关系">跨零件与任务的功能关系</h5>
+<p><strong>复用单位是两个功能部位之间的允许关系。</strong> 同一条插接约束可以作用于轮轴、方销和连接器，具体尺寸和可用朝向随部件变化。同一杯子在放置时使用杯底，在挂取时使用杯把。当前指令、动作阶段和场景状态共同决定选哪个部位以及约束哪些自由度。CAD 提供可对齐的形状、尺寸与已有工程配合，实测几何提供现场位姿和证据。 <a href="https://arxiv.org/abs/2211.09325">TAX-Pose</a> · <a href="https://arxiv.org/abs/2403.08248">CoPa</a> · <a href="https://arxiv.org/html/2501.03841v1">OmniManip</a></p>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>检索的部位</th>
+<th>可复用的关系</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>插入</td>
+<td>销端与孔口，带键时加键面</td>
+<td>轴线对准，侧偏和倾角入公差，必要时加入相位或有限的离散朝向</td>
+</tr>
+<tr>
+<td>放置与堆叠</td>
+<td>物体底面与目标支撑面</td>
+<td>面与面接近，法向与放置方向相容，投影满足支撑区域条件。稳定性仍需检验</td>
+</tr>
+<tr>
+<td>挂取</td>
+<td>把手或环口与挂钩</td>
+<td>环口和挂钩方向相容，候选轨迹可进入，终态满足支撑关系</td>
+</tr>
+</tbody>
+</table>
+<p><strong>统一的输入是一对可核验的功能部位和当前阶段的关系。</strong> 搜索先由指令、T/R 或预测关键点缩小候选，随后用当前视觉、几何兼容性和已有配合消除歧义。整场景 CAD 可以用来索引部件，单件 CAD 可以跟随当前视觉识别和配准添加到局部候选。点云拟合和经过验证的 CAD 对齐沿用同一接口，输出功能坐标系、可测分量、证据与有效性。若观察足以恢复所需部位，可直接从深度提供该接口。若关键分量未知，进入重观测与复核。</p>
+<p>每个关系保存两端功能坐标系、约束分量、容许区和等价朝向。策略给出的动作候选可转换为两部件的相对变换。用所需点、轴和面的残差评价候选，有可行解时在当前阶段的自由度内做最小修正。配合区允许多个动作，因此更换实例时可保留候选中的可用轴向自由度和不受约束的朝向。碰撞、可达性与末段接触控制按现有路径验收。需要训练 VLA 时，也可以把同一份当前关系和有效性送进动作解码器，再分别测学习收益和显式修正收益。</p>
+<p><strong>低标注的候选绑定。</strong> 优先复用 CAD 导出的装配层级和原生配合，其余用面、轴、孔口与局部邻接自动生成候选。可以从成功演示中追踪部件，选择在不同初态和相机视角下都反复出现的终态关系作为弱标签。几何接近、同时运动与名义合装各提供一类证据，歧义保留为候选。成功演示提供工作示例，公差仍依赖工程参数或独立验证。逐帧及逐演示的人工标签预算继续设为零，单列新增零件进行几何导入、工程核验或必要返工的耗时。 <a href="https://arxiv.org/abs/2111.12772">JoinABLe</a></p>
+<p><strong>先验证同一个模块跨关系复用。</strong> RLBench 的 <code>insert_onto_square_peg</code>、<code>stack_blocks</code> 和 <code>place_cups</code> 可分别作为插接、支撑和挂取对照。仿真角色 resolver 和选中实体可生成监督或用作评估上界，部署组通过实际指令和观测查询。在可取得几何资产时，留出形状族、零件组合和工位，固定同一个修正器和训练设置。FMB 提供带 CAD 的多种几何实例、实测 RGB-D 与相应操作轨迹，可补充跨工件的真机证据。 <a href="../finetune/RLBench/configs/rlbench_o2_semantic_roles.yaml">RLBench 角色配置</a> · <a href="https://functional-manipulation-benchmark.github.io/">FMB</a></p>
+<p>分别验证三个层次。已知操作关系、未见零件且测试提供 CAD，检验新 CAD 能否无需单件重训就提供精度增量。未见工位与多个相似候选，检验部件检索与坐标链。不同操作共用同一组关系计算，检验动作修正能否跨任务复用。对照原始策略、局部实测几何、给相同 CAD 的常规配准和自动关系选择。测功能部位召回、公差内比例、操作结果及新零件人工接入时间。无 CAD 的部署效果单独按已有实测几何评估。 <a href="https://proceedings.mlr.press/v305/zhao25b.html">AnyPlace</a></p>
+<p>部件关系和局部放置已有前例。研究主张应以留出条件下的部件选择、精度提升与低接入成本为依据。若只在一个已标定工位获益，按该工位的几何精修结果报告。</p>
+<p><a id="doc-docs-research-cad-assisted-ocrr--minimal-pose-refinement"></a></p>
+<h5 id="doc-docs-research-cad-assisted-ocrr--首选接口在功能约束下最小修正原动作">首选接口：在功能约束下最小修正原动作</h5>
+<p><strong>让 CAD 提供可验证的功能约束，动作仍从现有策略发出。</strong> 对冻结策略的同一个候选，只在接近与对准阶段，将轮相对轮毂的候选位姿轻推到最近的可接受位姿。候选已在公差内时原样输出。接口直接复用局部精修原型的候选位姿与有界残差语义，首轮实现可以使用解析几何。相关先例是 kPAM 2.0 的定向关键点和 R-NDF 的部件局部坐标系。 <a href="#doc-docs-design-local-geometry-refinement--几何与动作定义">现有动作契约</a> · <a href="https://arxiv.org/abs/2102.06279">kPAM 2.0</a> · <a href="https://proceedings.mlr.press/v205/simeonov23a.html">R-NDF</a></p>
+<table>
+<thead>
+<tr>
+<th>输入</th>
+<th>最小内容</th>
+<th>如何复用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>动作候选</td>
+<td>当前阶段的末端目标及其位姿，抓取后功能部件相对末端的已验证变换</td>
+<td>复用 BridgeVLA 原候选。固定单目标试验从工位配置获得目标部件。多候选时，预测关键点或角色热图给出部件候选。</td>
+</tr>
+<tr>
+<td>当前功能几何</td>
+<td>参考部件与被夹持部件的局部坐标系、观测有效的分量与误差范围</td>
+<td>原生局部深度拟合、CAD 对齐两组返回同一种几何。CAD 通过可靠基准和当前观测核验，并在目标附近用留出测量验收。两个来源共享相机误差时按同一坐标链核对相对精度。</td>
+</tr>
+<tr>
+<td>装配关系</td>
+<td>本阶段要约束的自由度、方向、允许公差和对称等价</td>
+<td>复用工程配合或少量几何规则。圆轴预对准通常只约束侧向平移和倾斜。实际需要防转键或孔型对位时启用相位约束。</td>
+</tr>
+</tbody>
+</table>
+<p>在轮毂功能坐标系内计算候选轮的轴心侧偏和倾斜，用经过测量误差与跟踪误差验证的可用公差确定修正范围。对轴心可把侧向偏差投到允许的圆盘内；对倾斜可沿最短旋转方向把轴线带入允许锥角。阶段要求保持的轴向距离与对称下自由的绕轴相位不参加对应约束。对于带键等耦合关系，沿用同一个接口求解对应自由度。若修正超出允许幅度、所需分量缺乏证据或没有可执行解，接触前通过现有执行逻辑复核或中止。修正后仍执行碰撞与跟踪检查。</p>
+<pre><code class="language-text">R_from_P_0    = inverse(base_from_R) @ base_from_E_0 @ E_from_P_actual
+R_from_P_goal = 与 R_from_P_0 最近、满足当前功能公差的可执行候选
+base_from_E   = base_from_R @ R_from_P_goal @ inverse(E_from_P_actual)
+</code></pre>
+<p><code>R</code> 是参考部件功能坐标系，<code>P</code> 是被夹持件的功能坐标系，<code>E</code> 是末端。距离按动作位置与角度的实际允许修正尺度衡量。首轮圆轴情形可用侧向与倾斜的闭式修正，验证两项进入公差以及端点可执行后再接触。这个接口在原生深度和 CAD 对照中完全相同，便于比较唯一变化的局部几何来源。需要学习时，可复用同一关系和有效性给 VLA 动作头提供条件。</p>
+<h5 id="doc-docs-research-cad-assisted-ocrr--1-整场景-cad-导入一次运行时检索局部">1. 整场景 CAD 导入一次，运行时检索局部</h5>
+<p>保留装配层级、每个实例 ID、CAD 版本、公制单位和名义变换。重复出现的同型号几何共用资产 ID，现场状态按实例记录。STEP 或原生装配可沿树读取零件、面与局部变换。有配合元数据时优先用它生成候选，导出缺少配合元数据时从解析面、边和邻接派生候选。只有融合网格时，可用按空间分块或连通部件索引的几何候选，利用 RGB 掩膜和观测绑定实例。被焊接成同一网格的相邻零件、同轴环面和相似孔需要单独检查。 <a href="https://occt3d.com/dev/doc/refman/html/class_x_c_a_f_doc___shape_tool.html">Open CASCADE 装配接口</a> · <a href="https://arxiv.org/abs/2111.12772">JoinABLe</a></p>
+<p>第一版只提取实际装配需要的少量原语，例如孔/轴、平面、圆周，保留候选的几何来源和范围。对不同实例复用提取规则。进入关系推理的是每阶段排序后的候选，而碰撞查询覆盖机器人、夹爪与所持物体的运动范围，并融合当前实测障碍。</p>
+<h5 id="doc-docs-research-cad-assisted-ocrr--2-用预测-keypoint-查询按角色和几何重排">2. 用预测 keypoint 查询，按角色和几何重排</h5>
+<table>
+<thead>
+<tr>
+<th>查询输入</th>
+<th>检索策略</th>
+<th>歧义处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原相机 RGB 关键点或热图</td>
+<td>把已对齐的固定 CAD 投影到对应相机，按可见面、掩膜和热图评分，支持局部深度缺失</td>
+<td>对同一视线上的多部件保留候选，结合独立视角或当前可见实测表面复核</td>
+</tr>
+<tr>
+<td>有可靠三维位置的物体关键点</td>
+<td>在机器人基座系中按误差范围查询 CAD 部件，结合 T/R 角色和局部原语相容性评分</td>
+<td>检查形状与朝向以及当前实例的有效位姿，避免把空间相邻的同类实例合并</td>
+</tr>
+<tr>
+<td>冻结策略的末端 waypoint 或平移热图</td>
+<td>用末端候选、夹爪方向、任务阶段和 T/R 支持提出搜索区域。预接触时沿接近方向查找可能的目标部件</td>
+<td>距离仅用于候选生成。热图不集中、候选越界或阶段无法确定时保留基准候选，精密阶段转入复核</td>
+</tr>
+</tbody>
+</table>
+<p>候选评分分开记录任务角色支持、投影/位置一致性、配合相容性、观测一致性和时效。先按空间与装配层级查询，再在有限候选内匹配 T/R 配合关系，避免全场景所有零件两两比较。用确定性规则与小规模验证集设门槛，同时记录粗筛和最终排序各自的 Recall@K。候选为空、遮挡导致歧义，或关键自由度分歧时，精密阶段进入再观测或停止流程。Reference 的语义 NULL 沿用当前契约，观测不足的几何标记为未知。</p>
+<p>离线记录应能复现一次查询。最小记录为观测与基准 checkpoint 标识、关键点类型与查询坐标系、当前阶段证据、前 K 个实例/部件 ID 及排序分量、采用的变换与证据时间、基准/修正候选和是否用到 CAD。先建立记录和评测逻辑，是否需要新的策略输入字段由对照结果决定。</p>
+<h5 id="doc-docs-research-cad-assisted-ocrr--3-区分-cad-几何先验和实测证据">3. 区分 CAD 几何先验和实测证据</h5>
+<p>固定治具的 CAD 位姿由独立的稳定基准标定，并在每批相机安装或治具变化后用留出测量验证。移动部件位姿用当前观测初始化与更新。部分深度可用时可以比较 RGB-D 配准和已知模型跟踪，目标位置深度缺失时可测 RGB 配准加独立视角复核。CAD 名义装配位姿表示拟达到的关系。单个几何点只能约束位置或查询范围，完整配准还需要朝向、多个对应点或其他有效观测。</p>
+<p>把世界配准误差、局部部件估计误差、抓取后偏移和执行跟踪误差列入同一公差审计。轴角误差在远离基准处会转化成位置误差。举例，1° 转角在 100 mm 力臂处约产生 1.75 mm 偏移，即使点云渲染和网格本身很精细也会发生。根据固定评估集上的独立测量估计功能位置与方向的误差尾部，再与工件配合公差比较。</p>
+<p>复用局部精修中米制深度和相机 Z 的定义。CAD 候选表面与同一实例的可见测量相符时可以增加支持。在有效深度的自由空间内出现虚拟表面时记为冲突。实测表面后方与无深度区标为未确认。输出应保留资产版本、坐标链、观测时间、证据来源、可见支持以及对称候选。几何先验可限制目标形状，现有实测自由空间与场景障碍仍用于轨迹复核。 <a href="#doc-docs-design-local-geometry-refinement--几何与动作定义">观测射线契约</a> · <a href="https://bop.felk.cvut.cz/tasks/">BOP 对称位姿指标</a></p>
+<h5 id="doc-docs-research-cad-assisted-ocrr--4-用局部关系修正动作">4. 用局部关系修正动作</h5>
+<p>对于插入或装轮，比较同一基座坐标系中的入口/安装面、轴心、接近方向，以及任务确实要求的绕轴相位。设目标部件为 <code>R</code>、被夹持功能坐标系为 <code>P</code>、末端为 <code>E</code>。以 <code>X_from_Y</code> 表示从 <code>Y</code> 到 <code>X</code> 的变换。</p>
+<pre><code class="language-text">base_from_E_goal = base_from_R @ R_from_P_goal @ inverse(E_from_P_actual)
+</code></pre>
+<p><code>E_from_P_actual</code> 由抓取后的实际观测或已验证的夹具约束确定，抓取偏移和滑动会改变它。首轮只修正有可信证据的预接触位姿，可以对冻结候选做有界平移/旋转修正并检查现有执行门槛。对称候选应按动作等价性判断。只有在全部保留候选满足本阶段公差时才允许使用对称下仍可确定的关系。装轮的公差和相位要求由实际工件确定，连续轨迹、柔顺/限力和安装完成的判据分别验收。 <a href="https://arxiv.org/abs/2102.06279">kPAM 2.0</a> · <a href="#doc-docs-design-role-relation-prior--真机执行前置条件">真机执行前置条件</a></p>
+<h4 id="doc-docs-research-cad-assisted-ocrr--标注预算与扩展性">标注预算与扩展性</h4>
+<ul>
+<li><strong>每帧及每条演示的新增人工标签预算为零。</strong> CAD 导入复用资产元数据和工程配合。功能原语由批处理得到候选。真实演示若能用当前观测追踪零件，可按成功终态相对几何及跨初态一致性筛选候选，弱证据保持未知。已有成功录像可以提供终态一致性的候选证据，不能自动推出失败边界、接触时刻或精确真值。</li>
+<li><strong>优先复用轨迹与仿真。</strong> 从 CAD 和标定生成掩膜、位姿与配合标签。原有夹爪/状态序列可提供阶段候选，起始位置或重复组件有歧义时使用多候选或掩蔽损失。合成标签、真实弱标签和对照真值保留来源。人工投入用于固定精测集、工程元数据异常与独立校准。</li>
+<li><strong>将标注规模和性能规模分别记录。</strong> 固定工位增大无关实例数，记录目标召回、候选数和时延。固定每个资产的演示数扩大 CAD 实例/几何族数，再固定几何族增加演示量。报告每个新增资产的人工分钟数、直接导入率、需要返工的资产比例、实际机器处理时间和抽检准确率。分别留出工位、资产族与记录来源，避免同一模型的镜像或衍生件跨分割。只有覆盖足够范围的重复实验才能支持 scaling law。 <a href="https://arxiv.org/abs/1809.10699">Litvak 等</a> · <a href="https://arxiv.org/abs/2208.14288">6IMPOSE</a> · <a href="https://arxiv.org/abs/2410.18647">Data Scaling Laws</a></li>
+</ul>
+<h4 id="doc-docs-research-cad-assisted-ocrr--首轮-oht-验证">首轮 OHT 验证</h4>
+<p>先用已独立测量的固定工位基准验证相机—UR Base—CAD 坐标链。对装轮原始帧按接近阶段抽取样本，查轮毂轴心、安装面和任务所需的孔型相位。按采集日期、相机有效性及相对姿态分组。用冻结 checkpoint 生成动作查询，人工精测仅用于固定留出集及 Oracle 上界。OHT 的现有 key 可比较，但如果不能稳定落到接触邻域，应同时评估当前观测的角色/局部提示候选路径，而后冻结选定的检索输入用于各几何对照。</p>
+<p>主要对照使用当前工位同一批原生捕获帧，先量化从原生深度到 120×160 回放的实际损失。按实测有效深度和几何拟合误差分层。需要压力测试时，单独报告局部缺测、遮挡或外参扰动的实验，并把它们与当前工位的实测结果区分开。每组记录任务区域有效深度比例及相机数。对下游几何的受控实验固定预测关键点，另用完整流水线实验测上游关键点受深度退化的影响。</p>
+<table>
+<thead>
+<tr>
+<th>同初态共享条件</th>
+<th>对照</th>
+<th>判别</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>同 checkpoint、原始观测与执行器</td>
+<td>原策略；加局部检索的观测分支</td>
+<td>测局部化和新增精修能力的总收益</td>
+</tr>
+<tr>
+<td>同一候选、原生观测及执行器</td>
+<td>直接几何拟合、观测补全、只给名义直径或同轴约束、完整 CAD</td>
+<td>同时报告是否使用外围点，区分观测范围、尺寸先验与完整形状的贡献</td>
+</tr>
+<tr>
+<td>同 CAD 版本、候选和配准</td>
+<td>稠密 CAD 表面辅助；CAD 派生功能坐标系</td>
+<td>测显式关系的增量。用可拟合局部原语的观测方案作为同求解器对照，并报告观测原语拟合失败</td>
+</tr>
+<tr>
+<td>同关系表达和动作求解器</td>
+<td>预测候选；独立测得的正确部件；再提供独立测得的实际位姿</td>
+<td>分离检索误差与位姿误差。真值结果作为诊断上界，预测组使用部署可取得的输入</td>
+</tr>
+<tr>
+<td>同闭环规划器、碰撞源和执行边界</td>
+<td>CAD 关系独立求解；CAD 关系与 BridgeVLA 候选联合</td>
+<td>检查学习策略对已知工位是否额外改善任务选择、可达性或闭环表现</td>
+</tr>
+</tbody>
+</table>
+<p><strong>指标与分母。</strong> 检索阶段报告部件成对 Recall@K、混淆实例与无候选率。几何阶段报告安装面平面内偏差、沿轴距离、轴倾角、任务要求的绕轴误差和工件公差内比例，至少同时报告中位数和尾部。实机报告首次成功率、最终成功率、非期望接触/卡滞、重观测和总耗时。所有预定试验包含拒绝、超时和中止。按独立初态或工件分组做配对汇总和不确定性区间，避免把同一轨迹的重复帧当独立试验。另报条件成功率可定位门槛作用。</p>
+<p><strong>解释与退出条件。</strong> 候选真值显著改善时优先修检索；独立实测位姿显著改善时优先修配准与标定。只有 CAD 补全和关系两组都经过同样的执行与观测对照后，才能归因于表面补全或功能坐标系。离线误差下降但闭环结果无改善时，先排查夹持滑移、剩余校准误差与接触控制。若维持召回率依赖逐资产人工补配合，则单独报告覆盖与返工成本，采用受限已知工位的结论。</p>
+<p>三步验收依次是离线按任务公差检查功能误差和错误候选接受率，实机运行无接触的预装配动作以检查可达性、相机时延和轨迹，最后做固定初态配对的装轮试验。用验证集选择各项门槛，按现有执行契约检查真实速度、力和碰撞边界，并在留出场景中报告结果。 <a href="#doc-docs-design-role-relation-prior--真实机器人部署后续规划">部署验收</a></p>
+</div><details class="doc-source"><summary>来源与维护</summary><p class="doc-provenance text-small">docs/research/cad-assisted-ocrr.md · SHA-256：636d1d2006d3</p></details></article>
 <article class="book-document" id="doc-docs-slot-guided-sam3-action-draft"><header><h3 id="doc-docs-slot-guided-sam3-action-draft--slot-guided-sam3-action-geometry-contract">Slot-guided SAM3 action geometry contract</h3><p class="doc-introduction"></p></header><nav class="doc-toc" aria-label="Slot-guided SAM3 action geometry contract的章节"><ul><li><a href="#doc-docs-slot-guided-sam3-action-draft--data-flow">Data flow</a></li><li><a href="#doc-docs-slot-guided-sam3-action-draft--configuration-and-verified-cpu-commands">Configuration and verified CPU commands</a></li><li><a href="#doc-docs-slot-guided-sam3-action-draft--optional-act-input-and-trusted-current-frame-context">Optional act input and trusted current-frame context</a></li><li><a href="#doc-docs-slot-guided-sam3-action-draft--fail-closed-real-experiment-gate">Fail-closed real experiment gate</a></li><li><a href="#doc-docs-slot-guided-sam3-action-draft--freeze-coordinate-and-compatibility-behavior">Freeze, coordinate and compatibility behavior</a></li></ul></nav><div class="doc-body">
 <p>The former PR4 draft now has a runnable <a href="#doc-docs-slot-guided-sam3-online">online control loop</a>
 and <a href="#doc-docs-slot-guided-sam3-offline">offline snapshot command</a>. The old <code>*_draft.yaml</code> is retained
@@ -10886,5 +11453,5 @@ integration are not enabled by this first direct-evaluator path.</p>
 })();
 </script>
 
-<script type="application/json" id="book-source-manifest">[{"source": "docs/design/role-relation-prior.md", "id": "doc-docs-design-role-relation-prior", "sha256": "39fe889916d8b44feb7c43a1283b6d8ea230262432e415795d5d3469f77e7a5a"}, {"source": "docs/guides/replay.md", "id": "doc-docs-guides-replay", "sha256": "d48a1fc97615472cd72bec9ab8d885ace93eed715da3ff3990a3a91fdfc60f47"}, {"source": "docs/guides/oracle-replay.md", "id": "doc-docs-guides-oracle-replay", "sha256": "842cafb030c3eb9a0ac8c206e6731935dea08c212d25392edb22215b9247731c"}, {"source": "docs/guides/semantic-gt.md", "id": "doc-docs-guides-semantic-gt", "sha256": "dd0d68b21a56fc7199cae4fd85fb83adc7142533e4a95900a254957871a0f5e7"}, {"source": "docs/oht/data.md", "id": "doc-docs-oht-data", "sha256": "84fb054b8290584cebdb278fd7cfb66fddc235ca3a7bfb1bf00084ab4b16ebda"}, {"source": "docs/guides/installation.md", "id": "doc-docs-guides-installation", "sha256": "91e4fd6379ef583044625a567a1ee9d1ba2884aa4fb828293e0c231d1eef1233"}, {"source": "docs/guides/training.md", "id": "doc-docs-guides-training", "sha256": "78b28eb09695ca682ada83d8179be8401cbc768d96f4b630bc707f930fecf2c9"}, {"source": "docs/guides/object-conditioning.md", "id": "doc-docs-guides-object-conditioning", "sha256": "b0662e2497d598f49447a6e1c6563d4ffa3617bbb1351ee53dfb7b97d6dfaf48"}, {"source": "docs/oht/training.md", "id": "doc-docs-oht-training", "sha256": "550eb1e07c21a3cf0f7e71236fd604fcc2cd1970c00cc935769864aa36fc08f7"}, {"source": "docs/guides/evaluation.md", "id": "doc-docs-guides-evaluation", "sha256": "b7157a88bfbd9d61bb53c71f99a27ec41ecf1b5f4589711ea51acbc03f3077d1"}, {"source": "docs/oht/runtime.md", "id": "doc-docs-oht-runtime", "sha256": "8babb52e688555a7b562d9e26a83b15b3ba276bd65520cf1a1ed2501cafb6937"}, {"source": "docs/research/object-centric-policy-memory.md", "id": "doc-docs-research-object-centric-policy-memory", "sha256": "a9c2ebc5db0ddc90c05d9a81796573ac6e124bf50e957dc96232cc34f8197808"}, {"source": "docs/experiments/results.md", "id": "doc-docs-experiments-results", "sha256": "b8c24c690e67e406fed54fe51c2a217d23b32ca6cce3c357d92c68bf9a71ae3d"}, {"source": "docs/reference/code-map.md", "id": "doc-docs-reference-code-map", "sha256": "cb5a7846e6b73bbe0b6b27da44b3f9343c6d5ee22e62bd085c3375b2f5f6b417"}, {"source": "README.md", "id": "doc-readme", "sha256": "b5d722102fdbd9a917dbc7a920161a4f2b63a757427d55dd7b3e537a1bdc135b"}, {"source": "finetune/OHT/README.md", "id": "doc-finetune-oht-readme", "sha256": "db83ac810cdcaefdb49054563a49af84e010150ba79fe6e1c9e245eb1c697755"}, {"source": "docs/README.md", "id": "doc-docs-readme", "sha256": "a67a4c83776aaee4efaa1bd5ddbbdaf28e0b26b82f5cdac2d9fec7a2c9e2a4a0"}, {"source": "docs/design/local-geometry-refinement.md", "id": "doc-docs-design-local-geometry-refinement", "sha256": "5e1e6c47d05213cd146a365e4f360e4b2a1ae509cee968608fcaef79a8e26c4f"}, {"source": "docs/slot_guided_sam3_action_draft.md", "id": "doc-docs-slot-guided-sam3-action-draft", "sha256": "1da9f59df27eefda5eb3a9389b29170039195c70ff8d08e457d701e468691647"}, {"source": "docs/slot_guided_sam3_offline.md", "id": "doc-docs-slot-guided-sam3-offline", "sha256": "ff3025f5b881b8c7e99ac33ad5d0f29f13e8e42fee15325aabf4e96f9c1cb9d3"}, {"source": "docs/slot_guided_sam3_offline_validation.md", "id": "doc-docs-slot-guided-sam3-offline-validation", "sha256": "79784d88f3e279261669e127a3573ddb325498ae953e5743f93ff1d18f97e102"}, {"source": "docs/slot_guided_sam3_online.md", "id": "doc-docs-slot-guided-sam3-online", "sha256": "0af0325546b05e77fc3c9d8c052598809191a18fa45c733f6380f99bab777947"}, {"source": "docs/slot_guided_sam3_online_validation.md", "id": "doc-docs-slot-guided-sam3-online-validation", "sha256": "cbd93159b82222d1c98641084c9d01d8419cd8ceffafce7d6aa9ba19e3385203"}, {"source": "docs/assets/algorithm-overview.fragment.html", "sha256": "d229a285623a00a9701b1a125127772cef70658c6827b49b4224fd86ae48ecb4"}]</script><noscript>所有 Markdown 正文均可直接阅读；节点交互和动态生成的算法逐步说明需要启用 JavaScript。</noscript>
+<script type="application/json" id="book-source-manifest">[{"source": "docs/design/role-relation-prior.md", "id": "doc-docs-design-role-relation-prior", "sha256": "e327c0daacfedf81eb01860cf15ab63e572a365db6d90d1838bd3905e1c3bc98"}, {"source": "docs/guides/replay.md", "id": "doc-docs-guides-replay", "sha256": "d48a1fc97615472cd72bec9ab8d885ace93eed715da3ff3990a3a91fdfc60f47"}, {"source": "docs/guides/oracle-replay.md", "id": "doc-docs-guides-oracle-replay", "sha256": "842cafb030c3eb9a0ac8c206e6731935dea08c212d25392edb22215b9247731c"}, {"source": "docs/guides/semantic-gt.md", "id": "doc-docs-guides-semantic-gt", "sha256": "dd0d68b21a56fc7199cae4fd85fb83adc7142533e4a95900a254957871a0f5e7"}, {"source": "docs/oht/data.md", "id": "doc-docs-oht-data", "sha256": "84fb054b8290584cebdb278fd7cfb66fddc235ca3a7bfb1bf00084ab4b16ebda"}, {"source": "docs/guides/installation.md", "id": "doc-docs-guides-installation", "sha256": "91e4fd6379ef583044625a567a1ee9d1ba2884aa4fb828293e0c231d1eef1233"}, {"source": "docs/guides/training.md", "id": "doc-docs-guides-training", "sha256": "78b28eb09695ca682ada83d8179be8401cbc768d96f4b630bc707f930fecf2c9"}, {"source": "docs/guides/object-conditioning.md", "id": "doc-docs-guides-object-conditioning", "sha256": "b0662e2497d598f49447a6e1c6563d4ffa3617bbb1351ee53dfb7b97d6dfaf48"}, {"source": "docs/oht/training.md", "id": "doc-docs-oht-training", "sha256": "550eb1e07c21a3cf0f7e71236fd604fcc2cd1970c00cc935769864aa36fc08f7"}, {"source": "docs/guides/evaluation.md", "id": "doc-docs-guides-evaluation", "sha256": "b7157a88bfbd9d61bb53c71f99a27ec41ecf1b5f4589711ea51acbc03f3077d1"}, {"source": "docs/oht/runtime.md", "id": "doc-docs-oht-runtime", "sha256": "8babb52e688555a7b562d9e26a83b15b3ba276bd65520cf1a1ed2501cafb6937"}, {"source": "docs/research/object-centric-policy-memory.md", "id": "doc-docs-research-object-centric-policy-memory", "sha256": "85df5b96e2879d81e11cad3d8f6b4024a1ad6224b08d6302eadeed325560fac8"}, {"source": "docs/experiments/results.md", "id": "doc-docs-experiments-results", "sha256": "b8c24c690e67e406fed54fe51c2a217d23b32ca6cce3c357d92c68bf9a71ae3d"}, {"source": "docs/reference/code-map.md", "id": "doc-docs-reference-code-map", "sha256": "cb5a7846e6b73bbe0b6b27da44b3f9343c6d5ee22e62bd085c3375b2f5f6b417"}, {"source": "README.md", "id": "doc-readme", "sha256": "b5d722102fdbd9a917dbc7a920161a4f2b63a757427d55dd7b3e537a1bdc135b"}, {"source": "finetune/OHT/README.md", "id": "doc-finetune-oht-readme", "sha256": "db83ac810cdcaefdb49054563a49af84e010150ba79fe6e1c9e245eb1c697755"}, {"source": "docs/README.md", "id": "doc-docs-readme", "sha256": "df4d37e6e8c6392397ed99c04a3affc9284f9f5b5852e22b6ed1473f8e41bdde"}, {"source": "docs/design/local-geometry-refinement.md", "id": "doc-docs-design-local-geometry-refinement", "sha256": "1fe6334a467acc215449eb9736dd7e064e972ac2fa7db4fde7f8c9e976a254a4"}, {"source": "docs/research/cad-assisted-ocrr.md", "id": "doc-docs-research-cad-assisted-ocrr", "sha256": "636d1d2006d3bd8f1b54e3385a1487cf104a6f60e8165921655ae9da5b3bc471"}, {"source": "docs/slot_guided_sam3_action_draft.md", "id": "doc-docs-slot-guided-sam3-action-draft", "sha256": "1da9f59df27eefda5eb3a9389b29170039195c70ff8d08e457d701e468691647"}, {"source": "docs/slot_guided_sam3_offline.md", "id": "doc-docs-slot-guided-sam3-offline", "sha256": "ff3025f5b881b8c7e99ac33ad5d0f29f13e8e42fee15325aabf4e96f9c1cb9d3"}, {"source": "docs/slot_guided_sam3_offline_validation.md", "id": "doc-docs-slot-guided-sam3-offline-validation", "sha256": "79784d88f3e279261669e127a3573ddb325498ae953e5743f93ff1d18f97e102"}, {"source": "docs/slot_guided_sam3_online.md", "id": "doc-docs-slot-guided-sam3-online", "sha256": "0af0325546b05e77fc3c9d8c052598809191a18fa45c733f6380f99bab777947"}, {"source": "docs/slot_guided_sam3_online_validation.md", "id": "doc-docs-slot-guided-sam3-online-validation", "sha256": "cbd93159b82222d1c98641084c9d01d8419cd8ceffafce7d6aa9ba19e3385203"}, {"source": "docs/assets/algorithm-overview.fragment.html", "sha256": "d229a285623a00a9701b1a125127772cef70658c6827b49b4224fd86ae48ecb4"}]</script><noscript>所有 Markdown 正文均可直接阅读；节点交互和动态生成的算法逐步说明需要启用 JavaScript。</noscript>
 </body></html>
